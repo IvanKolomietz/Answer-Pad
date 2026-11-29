@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Answer Pad to Claude</title>
+<style>
+:root { --bg: #f1f4f3; --panel: #fff; --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7; --accent: #1f6f5c; --accent-fg: #fff; --good: #1c7a43; --warn: #99590a; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111615; --panel: #1a2120; --fg: #e6ecea; --muted: #9aa8a3; --line: #2d3836; --accent: #5fc2a8; --accent-fg: #0d1614; --good: #6fd195; --warn: #e5b25a; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 340px; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+h1 { font-size: 15px; margin: 0; }
+.label { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 5px; }
+input { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; width: 100%; }
+#code { font: 600 22px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.row { display: flex; gap: 8px; }
+button { font: 500 13px system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); font-size: 12px; margin: 0; }
+#msg { font-size: 13px; font-weight: 600; margin: 0; min-height: 1.2em; }
+#msg.good { color: var(--good); } #msg.warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Answer Pad to Claude</h1>
+  <div class="field">
+    <label class="label" for="code">Pairing code</label>
+    <input id="code" maxlength="9" autocomplete="off" spellcheck="false">
+    <p class="muted">Type this code after tapping Laptop in Answer Pad. To keep using the code you already have, type the one from your Receive page here.</p>
+  </div>
+  <div class="field">
+    <label class="label" for="chat">Claude chat link</label>
+    <input id="chat" placeholder="https://claude.ai/chat/…" autocomplete="off" spellcheck="false">
+    <p class="muted">Copy the chat's address from the address bar and paste it here. Leave it empty to use whichever Claude tab is open.</p>
+  </div>
+  <div class="row">
+    <button class="primary" id="save">Save</button>
+    <button id="here">Use this tab's chat</button>
+    <button id="new">New code</button>
+  </div>
+  <p id="msg" role="status"></p>
+</main>
+<script src="link.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

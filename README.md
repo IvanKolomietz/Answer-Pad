@@ -31,6 +31,31 @@ Answers travel through the free public relay [ntfy.sh](https://ntfy.sh), with [n
 
 To go back to the share menu, tap **Laptop**, then **Stop sending to laptop**.
 
+## Sending straight into a Claude chat
+
+The `extension` folder is a small Chrome or Edge extension. With it, answers from the iPad go
+into your Claude chat's message box instead of the Receive page. Nothing is sent until you
+check the picture and press Send yourself.
+
+Installing it (once):
+
+1. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
+2. Click **Load unpacked** and pick the `extension` folder inside this project.
+3. Click the puzzle-piece icon in the toolbar and pin **Answer Pad to Claude**.
+
+Using it:
+
+1. Click the extension's icon. It shows a pairing code. To keep the code your iPad already
+   uses, type the one from the Receive page instead, then click Save.
+2. Open the Claude chat you want, click the icon again and click **Use this tab's chat**, or
+   paste the chat's link. Leave the link empty to use whichever Claude tab is open.
+3. On the iPad, tap Laptop, enter the code if it is new, and tap Send. The answer appears in
+   the message box, and a note says to check it and press Send.
+
+Keep that chat open in a tab. It only works on claude.ai in the browser, not in the Claude
+desktop app. If Claude's website changes and the picture stops appearing, the extension says
+so and copies the picture instead, so you can press Ctrl+V.
+
 ## Buttons
 
 | Button | What it does |

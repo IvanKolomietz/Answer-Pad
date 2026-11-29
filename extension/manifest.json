@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Answer Pad to Claude",
+  "version": "1.0",
+  "description": "Answers sent from Answer Pad on your iPad appear in your Claude chat, ready for you to send.",
+  "icons": { "128": "icon.png" },
+  "action": { "default_popup": "popup.html", "default_icon": "icon.png" },
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://ntfy.sh/*", "https://ntfy.envs.net/*"],
+  "content_scripts": [
+    { "matches": ["https://claude.ai/*"], "js": ["link.js", "claude.js"], "run_at": "document_idle" }
+  ]
+}
