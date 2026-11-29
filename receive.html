@@ -53,74 +53,27 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   <div id="list" style="display:flex;flex-direction:column;gap:14px"></div>
 </main>
 
+<script src="extension/link.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no look-alikes such as 0/O or 1/I/L
-const KEY = 'answerpad-code', MAX_BYTES = 6 * 1024 * 1024, KEEP = 8, RELAYS = ['https://ntfy.sh/', 'https://ntfy.envs.net/'];
-// Two free public relays. The page listens on both at once, so when one is busy or refuses a
-// crowded network, answers still arrive through the other.
-let sources = [], run = 0, baseTitle = document.title;
-const seen = new Set();
+const KEY = 'answerpad-code', KEEP = 8, baseTitle = document.title;
+let stop = null;
 
-function newCode() {
-  const a = new Uint32Array(8); crypto.getRandomValues(a);
-  return Array.from(a, n => ALPHABET[n % ALPHABET.length]).join('');
-}
 function stored() { try { const c = localStorage.getItem(KEY); return c && c.length === 8 ? c : null; } catch (e) { return null; } }
 function store(c) { try { localStorage.setItem(KEY, c); } catch (e) {} }
 function setState(text, good) { $('state').textContent = text; $('state').className = 'pill' + (good ? ' good' : ''); }
 
-// The code is never sent anywhere. It is turned into a private channel name and an
-// encryption key, so the relay only ever carries scrambled data.
-async function deriveLink(code) {
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
-  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('answer-pad-v1'), iterations: 150000, hash: 'SHA-256' }, base, 512));
-  const topic = 'answerpad-' + Array.from(bits.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
-  const key = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  return { topic, key };
-}
-
-async function start(code) {
-  const mine = ++run;
-  for (const es of sources) es.close(); sources = [];
-  $('code').textContent = code.slice(0, 4) + '-' + code.slice(4); setState('Connecting…');
-  const link = await deriveLink(code);
-  if (mine !== run) return;
+function start(code) {
+  if (stop) stop();
+  $('code').textContent = AP.pretty(code); setState('Connecting…');
   store(code);
-  let paired = false;   // the relay connection drops and resumes on its own; don't forget the iPad when it does
-  const up = new Set();
-  const showLink = () => up.size ? setState(paired ? 'iPad connected' : 'Waiting for your iPad', paired) : setState('Reconnecting…');
-  for (const RELAY of RELAYS) {
-  const reply = text => fetch(RELAY + link.topic + 'r', { method: 'POST', body: text }).catch(() => {});
-  const es = new EventSource(RELAY + link.topic + '/sse');
-  sources.push(es);
-  es.onopen = () => { up.add(RELAY); showLink(); };
-  es.onerror = () => { up.delete(RELAY); showLink(); };
-  es.onmessage = async e => {
-    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.event !== 'message' || seen.has(RELAY + m.id)) return;
-    seen.add(RELAY + m.id);
-    if (m.attachment) {
-      const nonce = String(m.attachment.name || '').replace(/\.bin$/, '');
-      if (!/^[a-z0-9]{6,32}$/.test(nonce) || m.attachment.size > MAX_BYTES) return;
-      if (await accept(m.attachment.url, link.key)) { paired = true; showLink(); reply('got:' + nonce); }
-    } else if (/^ping:[a-z0-9]{6,32}$/.test(m.message || '')) {
-      paired = true; showLink(); reply('pong:' + m.message.slice(5));
-    }
-  };
-  }
-}
-
-async function accept(url, key) {
-  try {
-    const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
-    if (data.length < 29 || data.length > MAX_BYTES) return false;
-    const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12)));
-    if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47) return false;   // must be a PNG
-    show(new Blob([bytes], { type: 'image/png' }));
-    return true;
-  } catch (err) { return false; }   // not ours, or scrambled with a different code
+  let paired = false, up = 0;   // the relay connection drops and resumes on its own; don't forget the iPad when it does
+  const showLink = () => up ? setState(paired ? 'iPad connected' : 'Waiting for your iPad', paired) : setState('Reconnecting…');
+  stop = AP.listen(code, {
+    state: n => { up = n; showLink(); },
+    ping: () => { paired = true; showLink(); },
+    image: blob => { paired = true; showLink(); show(blob); },
+  });
 }
 
 async function copy(blob, note) {
@@ -150,8 +103,8 @@ function show(blob) {
 }
 
 addEventListener('focus', () => { document.title = baseTitle; });
-$('newcode').onclick = () => start(newCode());
-start(stored() || newCode());
+$('newcode').onclick = () => start(AP.newCode());
+start(stored() || AP.newCode());
 </script>
 </body>
 </html>

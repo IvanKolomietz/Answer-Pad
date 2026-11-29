@@ -16,13 +16,13 @@
 :root {
   --bg: #f1f4f3; --panel: #ffffff; --paper: #fdfdfb; --grid: #e2e9e6;
   --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7;
-  --accent: #1f6f5c; --accent-fg: #ffffff; --ink: #14201c; --good: #1c7a43; --bad: #b3261e;
+  --accent: #1f6f5c; --accent-fg: #ffffff; --ink: #14201c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111615; --panel: #1a2120; --paper: #151b1a; --grid: #222b29;
     --fg: #e6ecea; --muted: #9aa8a3; --line: #2d3836;
-    --accent: #5fc2a8; --accent-fg: #0d1614; --ink: #e9efed; --good: #6fd195; --bad: #f08a80;
+    --accent: #5fc2a8; --accent-fg: #0d1614; --ink: #e9efed;
     color-scheme: dark;
   }
 }
@@ -119,6 +119,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   </div>
 </div>
 
+<script src="extension/link.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
@@ -268,8 +269,6 @@ function drawWholeStroke() {
   grabUnder();
   drawStroke();
 }
-// The finished stroke's shape, built once when the Pencil lifts and kept for every later redraw.
-const finalShape = c => shapeOf(c.s);
 
 // The loop being drawn and the dashed box with its resize dot.
 function overlay(b) {
@@ -282,8 +281,9 @@ function overlay(b) {
     ctx.stroke();
   }
   if (b) {
-    ctx.strokeRect(b.x0 - (BOX_PAD / zoom), b.y0 - (BOX_PAD / zoom), b.x1 - b.x0 + 2 * (BOX_PAD / zoom), b.y1 - b.y0 + 2 * (BOX_PAD / zoom));
-    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(b.x1 + (BOX_PAD / zoom), b.y1 + (BOX_PAD / zoom), HANDLE / zoom, 0, 7); ctx.fill();
+    const m = BOX_PAD / zoom;
+    ctx.strokeRect(b.x0 - m, b.y0 - m, b.x1 - b.x0 + 2 * m, b.y1 - b.y0 + 2 * m);
+    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(b.x1 + m, b.y1 + m, HANDLE / zoom, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
@@ -327,7 +327,7 @@ function redraw() {
     }
     ctx.restore();
   }
-  if (current) { grabUnder(); drawWholeStroke(); }
+  if (current) drawWholeStroke();
   $('hint').hidden = strokes.length > 0;
   const label = sel ? 'Delete' : 'Clear';              // with writing selected, Clear removes just that
   if ($('clear').textContent !== label) $('clear').textContent = label;
@@ -569,9 +569,9 @@ canvas.addEventListener('pointerdown', e => {
   if (tool === 'eraser') { action = { id: e.pointerId, type: e.pointerType, kind: 'erase', before: strokes, last: p }; eraseAt(p); eraserPos = p; redraw(); return; }
   // Select: grab the resize handle, grab the selection to move it, or start circling something new.
   if (sel) {
-    const b = sel.box;
-    const onHandle = Math.hypot(p.x - (b.x1 + (BOX_PAD / zoom)), p.y - (b.y1 + (BOX_PAD / zoom))) < 26 / zoom;
-    const inBox = p.x >= b.x0 - (BOX_PAD / zoom) && p.x <= b.x1 + (BOX_PAD / zoom) && p.y >= b.y0 - (BOX_PAD / zoom) && p.y <= b.y1 + (BOX_PAD / zoom);
+    const b = sel.box, m = BOX_PAD / zoom;
+    const onHandle = Math.hypot(p.x - (b.x1 + m), p.y - (b.y1 + m)) < 26 / zoom;
+    const inBox = p.x >= b.x0 - m && p.x <= b.x1 + m && p.y >= b.y0 - m && p.y <= b.y1 + m;
     if (onHandle || inBox) {
       drag = { mode: onHandle ? 'scale' : 'move', start: p, p: null, orig: strokes, ids: sel.ids, box: b };
       cache = { bg: layer(strokes.filter(s => !sel.ids.has(s))), fg: layer([...sel.ids]) };
@@ -636,10 +636,10 @@ function end(e) {
   if (current && e.pointerId === current.id) {
     const c = current, pts = c.s.pts, last = pts[pts.length - 1], raw = c.raw, now = performance.now();
     if (e.type === 'pointercancel' && !c.touch) {          // cut off by the system, not lifted: see pointerdown
-      drawStroke(); c.s.shape = finalShape(c); current = null; dropped = { c, t: now }; return;
+      drawStroke(); c.s.shape = shapeOf(c.s); current = null; dropped = { c, t: now }; return;
     }
     if (raw && Math.hypot(raw.x - last.x, raw.y - last.y) * zoom > 0.5) extend(c, { x: raw.x, y: raw.y, p: last.p });   // finish exactly where the Pencil lifted
-    drawStroke(); c.s.shape = finalShape(c); c.s.bb = c.box;
+    drawStroke(); c.s.shape = shapeOf(c.s); c.s.bb = c.box;   // the shape is built once and kept for every later redraw
     current = null;
     return;
   }
@@ -675,8 +675,6 @@ canvas.addEventListener('pointercancel', end);
 canvas.addEventListener('lostpointercapture', end);
 canvas.addEventListener('pointerleave', () => { if (eraserPos && !action) { eraserPos = null; frame(); } });
 
-function hasInk() { return strokes.length > 0; }
-
 function say(text, ms = 2600) {
   const el = $('status'); el.textContent = text; el.classList.add('show');
   clearTimeout(statusTimer); statusTimer = setTimeout(() => el.classList.remove('show'), ms);
@@ -684,10 +682,8 @@ function say(text, ms = 2600) {
 
 // Picture of the work: dark ink on white, cropped to what was written, so any AI can read it.
 function snapshot() {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const s of strokes) if (!s.erase) for (const p of s.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
-  const m = 28; x0 -= m; y0 -= m; x1 += m; y1 += m;
-  const w = Math.max(60, x1 - x0), h = Math.max(60, y1 - y0);
+  const b = boxOf(strokes), m = 28, x0 = b.x0 - m, y0 = b.y0 - m;
+  const w = Math.max(60, b.x1 - b.x0 + 2 * m), h = Math.max(60, b.y1 - b.y0 + 2 * m);
   const scale = Math.max(1, Math.min(3, 1200 / Math.max(w, h)));
   const layer = document.createElement('canvas');
   layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
@@ -705,7 +701,7 @@ async function copyImage() {
 }
 
 $('copy').onclick = async () => {
-  if (!hasInk()) { say('Write something first'); return; }
+  if (!strokes.length) { say('Write something first'); return; }
   try { await copyImage(); say('Copied. Paste it into your AI chat.'); }
   catch (err) { say('Copy is not available in this browser.', 4000); }
 };
@@ -716,16 +712,10 @@ try {
   canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [probe] }));
 } catch (e) {}
 
-// Check: hand the picture to the AI app the student picks in the share menu.
-// ---------- sending to a paired laptop ----------
-// Answers travel through a public relay (ntfy.sh) as ordinary web traffic, so this works on
-// networks that block devices from reaching each other. They are encrypted with a key made
-// from the pairing code, which never leaves the two devices.
+// ---------- sending to a paired laptop (see extension/link.js for how the pairing works) ----------
+// The laptop listens on both relays; the pad uses the one that worked last and moves to the
+// other when it is busy or refuses the network.
 const CODE_KEY = 'answerpad-laptop';
-// Two free public relays. The laptop page listens on both; the pad uses the one that worked
-// last and moves to the other when it is busy or refuses the network (it limits how many
-// connections one crowded network can have open).
-const RELAYS = ['https://ntfy.sh/', 'https://ntfy.envs.net/'];
 let goodRelay = 0;
 try { goodRelay = +localStorage.getItem('answerpad-relay') === 1 ? 1 : 0; } catch (e) {}
 // Runs `job(relay)` on each relay in turn until one works, starting with the last good one.
@@ -733,26 +723,16 @@ async function viaRelays(job) {
   let err;
   for (const i of [goodRelay, 1 - goodRelay]) {
     try {
-      const out = await job(RELAYS[i]);
+      const out = await job(AP.RELAYS[i]);
       if (i !== goodRelay) { goodRelay = i; try { localStorage.setItem('answerpad-relay', i); } catch (e) {} }
       return out;
     } catch (e) { err = e; }
   }
   throw err;
 }
-let laptopCode = null, link = null;
-try { laptopCode = localStorage.getItem(CODE_KEY); } catch (e) {}
-if (laptopCode && laptopCode.length !== 8) laptopCode = null;
-
-async function deriveLink(code) {
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
-  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('answer-pad-v1'), iterations: 150000, hash: 'SHA-256' }, base, 512));
-  const topic = 'answerpad-' + Array.from(bits.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
-  const key = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  return { topic, key, code };
-}
-async function getLink() { if (!link || link.code !== laptopCode) link = await deriveLink(laptopCode); return link; }
+const savedCode = () => { try { const c = localStorage.getItem(CODE_KEY); return c && c.length === 8 ? c : null; } catch (e) { return null; } };
+let laptopCode = savedCode(), link = null;
+async function getLink() { if (!link || link.code !== laptopCode) link = await AP.deriveLink(laptopCode); return link; }
 function nonce() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
 
 // Listen for the laptop's reply, publish something to it, and wait for the reply we want.
@@ -815,7 +795,7 @@ $('unpair').onclick = () => {
   $('code').value = ''; $('sheetmsg').textContent = 'Check uses the share menu again.'; showLaptopState();
 };
 $('pair').onclick = async () => {
-  const code = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const code = AP.clean($('code').value);
   if (code.length !== 8) { $('sheetmsg').textContent = 'The code is 8 characters.'; return; }
   laptopCode = code; $('sheetmsg').textContent = 'Connecting…'; $('pair').disabled = true;
   try {
@@ -824,15 +804,15 @@ $('pair').onclick = async () => {
     $('sheetmsg').textContent = 'Connected. Send now goes to your laptop.';
     setTimeout(() => { $('sheet').hidden = true; }, 1200);
   } catch (err) {
-    laptopCode = null; try { laptopCode = localStorage.getItem(CODE_KEY); } catch (e) {}
-    if (laptopCode && laptopCode.length !== 8) laptopCode = null;
+    laptopCode = savedCode();                          // keep the pairing that worked before
     $('sheetmsg').textContent = 'Could not connect. Check the code and that the laptop page is open.';
   } finally { $('pair').disabled = false; showLaptopState(); }
 };
 showLaptopState();
 
+// Check: hand the picture to the AI app picked in the share menu, or send it to the paired laptop.
 $('check').onclick = async () => {
-  if (!hasInk()) { say('Write something first'); return; }
+  if (!strokes.length) { say('Write something first'); return; }
   if (laptopCode) { sendToLaptop(); return; }
   if (!canShareFiles) {
     try { await copyImage(); say('Copied. Paste it into your AI chat to check it.', 4000); }
@@ -876,18 +856,14 @@ $('hide').onclick = () => { $('hide').blur(); setTimeout(() => { resetGestures()
 $('show').onclick = () => { $('show').blur(); setTimeout(() => { resetGestures(); setMenu(false); }, 60); };
 showMenu();
 $('pensize').value = penW; $('erasersize').value = eraseR;
-function sized(kind) {
-  sizeHint = kind; redraw();
-  clearTimeout(sizeTimer); sizeTimer = setTimeout(() => { sizeHint = null; redraw(); }, 900);
+for (const [id, kind] of [['pensize', 'pen'], ['erasersize', 'eraser']]) {
+  $(id).oninput = e => {
+    if (kind === 'pen') penW = +e.target.value; else eraseR = +e.target.value;
+    try { localStorage.setItem('answerpad-' + kind, e.target.value); } catch (err) {}
+    sizeHint = kind; redraw();
+    clearTimeout(sizeTimer); sizeTimer = setTimeout(() => { sizeHint = null; redraw(); }, 900);
+  };
 }
-$('pensize').oninput = e => {
-  penW = +e.target.value; try { localStorage.setItem('answerpad-pen', penW); } catch (err) {}
-  sized('pen');
-};
-$('erasersize').oninput = e => {
-  eraseR = +e.target.value; try { localStorage.setItem('answerpad-eraser', eraseR); } catch (err) {}
-  sized('eraser');
-};
 $('undo').onclick = () => {
   if (!history.length) { say('Nothing to undo'); return; }
   strokes = history.pop(); sel = null; lasso = null; setScroll(scrollX, scrollY); redraw();

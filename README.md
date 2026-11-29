@@ -83,10 +83,11 @@ so and copies the picture instead, so you can press Ctrl+V.
 
 ## Running it yourself
 
-The app is four static files with no build step:
+The app is a few static files with no build step:
 
 - `index.html` is the pad
 - `receive.html` is the laptop page that receives answers
+- `extension/` is the Chrome or Edge extension. Its `link.js` holds the pairing and relay code that the pad and the Receive page use too
 - `manifest.webmanifest` and the two icons make it installable
 - `sw.js` keeps it working offline
 
