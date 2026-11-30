@@ -484,10 +484,11 @@ let lastPen = -1e9;   // when the Pencil last touched the paper
 let dropped = null;   // a stroke the system cancelled mid-line, in case the Pencil carries straight on
 // Holding the Pencil still in one spot switches to the eraser. The dot the hold left is taken
 // away, and the same touch carries on as the eraser: rub, then lift to go back to the pen.
-const HOLD_MS = 500, HOLD_PX = 6;
+// The hold is long enough that resting the Pencil on the paper before writing doesn't count.
+const HOLD_MS = 800, HOLD_PX = 5;
 function startHold(c) {
   setTimeout(() => {
-    if (current !== c || c.far >= HOLD_PX || tool !== 'pen') return;
+    if (current !== c || c.resumed || c.far >= HOLD_PX || tool !== 'pen') return;
     const p = c.s.pts[0];
     strokes = history.pop(); current = null;
     setTool('eraser');
@@ -551,7 +552,7 @@ canvas.addEventListener('pointerdown', e => {
       // the same stroke instead of starting a new little one.
       const last = d.c.s.pts[d.c.s.pts.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) * zoom < 16) {
-        current = d.c; current.id = e.pointerId; delete current.s.shape; delete current.s.bb;
+        current = d.c; current.id = e.pointerId; current.resumed = true; delete current.s.shape; delete current.s.bb;
         p.p = last.p; extend(current, p); redraw();
         return;
       }
