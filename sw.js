@@ -1,5 +1,7 @@
 // Keeps Answer Pad working offline: try the network first, fall back to the saved copy.
-const CACHE = 'answer-pad-v3';
+// `no-cache` makes the browser check for a newer version every time instead of reusing
+// a copy it fetched a few minutes ago.
+const CACHE = 'answer-pad-v4';
 const FILES = ['./', 'index.html', 'receive.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'extension/link.js'];
 
 self.addEventListener('install', e => {
@@ -11,7 +13,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return res;

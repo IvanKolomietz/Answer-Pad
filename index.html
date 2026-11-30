@@ -112,6 +112,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       <button id="pair" class="primary">Connect</button>
     </div>
     <p id="sheetmsg"></p>
+    <p id="version" title="Tap five times to show or hide Pencil debug info"></p>
     <div class="row">
       <button id="unpair">Stop sending to laptop</button>
       <button id="closesheet">Close</button>
@@ -886,9 +887,23 @@ $('clear').onclick = () => {
 };
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-// Open the page with #debug on the end of its address to see what the Pencil is reporting:
+// The debug view (#debug on the address, or five taps on the version) shows what the Pencil is reporting:
 // the last events, and how many Pencil movements were ignored while it was touching the paper.
-if (location.hash === '#debug') {
+// The version shows in the Laptop panel, so it's easy to check the newest code is running.
+// Tapping it five times turns the debug view on or off, for the home-screen app, whose
+// address can't be typed.
+const VERSION = '2026-11-30b';
+let debugOn = location.hash === '#debug';
+try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
+$('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
+let versionTaps = [];
+$('version').onclick = () => {
+  const now = Date.now(); versionTaps = versionTaps.filter(t => now - t < 2000).concat(now);
+  if (versionTaps.length < 5) return;
+  try { localStorage.setItem('answerpad-debug', debugOn ? '0' : '1'); } catch (e) {}
+  location.reload();
+};
+if (debugOn) {
   const box = document.createElement('pre'), log = [];
   box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9;margin:0;padding:8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.75);color:#fff;border-radius:8px;pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap';
   document.body.append(box);
