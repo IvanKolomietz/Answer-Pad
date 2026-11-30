@@ -673,7 +673,12 @@ function resetGestures() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) resetGestures(); });
 addEventListener('blur', resetGestures);
 canvas.addEventListener('pointercancel', end);
-canvas.addEventListener('lostpointercapture', end);
+// iPadOS sometimes says the page has lost hold of the Pencil while it is still on the paper.
+// Only a real lift (pointerup) ends a Pencil stroke, so take hold again and keep writing.
+canvas.addEventListener('lostpointercapture', e => {
+  if (current && e.pointerId === current.id && !current.touch) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} return; }
+  end(e);
+});
 canvas.addEventListener('pointerleave', () => { if (eraserPos && !action) { eraserPos = null; frame(); } });
 
 function say(text, ms = 2600) {
@@ -880,6 +885,31 @@ $('clear').onclick = () => {
   say('Cleared. Undo brings it back.');
 };
 document.addEventListener('gesturestart', e => e.preventDefault());
+
+// Open the page with #debug on the end of its address to see what the Pencil is reporting:
+// the last events, and how many Pencil movements were ignored while it was touching the paper.
+if (location.hash === '#debug') {
+  const box = document.createElement('pre'), log = [];
+  box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9;margin:0;padding:8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.75);color:#fff;border-radius:8px;pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap';
+  document.body.append(box);
+  let moves = 0, ignored = 0, t0 = performance.now();
+  const show = () => { box.textContent = log.join('\n') + `\nmoves ${moves}  ignored while touching ${ignored}`; };
+  const note = e => {
+    const state = current ? 'drawing ' + current.id : action ? action.kind + ' ' + action.id : 'idle';
+    log.push(((performance.now() - t0) / 1000).toFixed(2) + 's ' + e.type + ' ' + e.pointerType + ' ' + e.pointerId + ' | ' + state + ' | tool ' + tool);
+    if (log.length > 14) log.shift();
+    show();
+  };
+  for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'gotpointercapture']) canvas.addEventListener(t, note, true);
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    moves++;
+    const used = (current && current.id === e.pointerId) || (action && action.id === e.pointerId);
+    if (!used && e.buttons) { ignored++; if (ignored === 1 || ignored % 20 === 0) note({ type: 'IGNORED move', pointerType: e.pointerType, pointerId: e.pointerId }); }
+    show();
+  }, true);
+  show();
+}
 
 resize();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
