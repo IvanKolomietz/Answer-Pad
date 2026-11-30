@@ -221,8 +221,13 @@ function paint(g, list, scale, color, ox = 0, oy = 0) {
 // however long the stroke gets, and the Pencil never falls behind.
 const TAIL = 48;
 let under = null;
+// iPadOS caps how much memory all of a page's canvases may use together, and is slow to give
+// back the memory of canvases that are no longer needed. Past the cap, drawing silently does
+// nothing, so each temporary canvas is shrunk to nothing as soon as it is done with.
+function free(c) { if (c) { c.width = 0; c.height = 0; } }
 function grabUnder() {
   if (!under || under.width !== canvas.width || under.height !== canvas.height) {
+    free(under);
     under = document.createElement('canvas'); under.width = canvas.width; under.height = canvas.height;
   }
   const g = under.getContext('2d');
@@ -659,7 +664,7 @@ function end(e) {
     commitDrag();
     drag = null;
   }
-  action = null; cache = null; redraw();
+  action = null; if (cache) { free(cache.bg); free(cache.fg); cache = null; } redraw();
 }
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (current || action) return;
   if (e.ctrlKey) zoomAbout(zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY, e.clientX, e.clientY);   // trackpad pinch
@@ -697,7 +702,8 @@ function snapshot() {
   paint(layer.getContext('2d'), strokes, scale, '#111111', x0, y0);
   const out = document.createElement('canvas'); out.width = layer.width; out.height = layer.height;
   const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height); g.drawImage(layer, 0, 0);
-  return new Promise((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('no image')), 'image/png'));
+  free(layer);
+  return new Promise((res, rej) => out.toBlob(b => { free(out); b ? res(b) : rej(new Error('no image')); }, 'image/png'));
 }
 
 const ASK = "Here's my handwritten answer. Is it correct?";
@@ -892,7 +898,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-11-30b';
+const VERSION = '2026-11-30c';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -908,7 +914,7 @@ if (debugOn) {
   box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9;margin:0;padding:8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.75);color:#fff;border-radius:8px;pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap';
   document.body.append(box);
   let moves = 0, ignored = 0, t0 = performance.now();
-  const show = () => { box.textContent = log.join('\n') + `\nmoves ${moves}  ignored while touching ${ignored}`; };
+  const show = () => { box.textContent = log.join('\n') + `\nmoves ${moves}  ignored while touching ${ignored}  strokes ${strokes.length}  canvas ${canvas.width}x${canvas.height}`; };
   const note = e => {
     const state = current ? 'drawing ' + current.id : action ? action.kind + ' ' + action.id : 'idle';
     log.push(((performance.now() - t0) / 1000).toFixed(2) + 's ' + e.type + ' ' + e.pointerType + ' ' + e.pointerId + ' | ' + state + ' | tool ' + tool);
@@ -916,6 +922,9 @@ if (debugOn) {
     show();
   };
   for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'gotpointercapture']) canvas.addEventListener(t, note, true);
+  const oops = text => { log.push('ERROR ' + String(text).slice(0, 120)); if (log.length > 14) log.shift(); show(); };
+  addEventListener('error', e => oops(e.message + ' @' + e.lineno));
+  addEventListener('unhandledrejection', e => oops((e.reason && e.reason.message) || e.reason));
   canvas.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     moves++;
