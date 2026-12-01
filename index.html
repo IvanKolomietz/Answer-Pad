@@ -41,6 +41,7 @@ body {
 .sizes label { flex: 1 1 150px; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .sizes input { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#laser { pointer-events: none; }
 .hint { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 20px; color: var(--muted); pointer-events: none; }
 .status {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px);
@@ -85,6 +86,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 <div class="bar" id="bar">
   <button id="eraser" aria-pressed="false">Eraser</button>
   <button id="select" aria-pressed="false" title="Circle writing to move or resize it">Select</button>
+  <button id="laserbtn" aria-pressed="false" title="Point at things with a line that fades away">Laser</button>
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
   <button id="finger" aria-pressed="false" title="Allow drawing with a finger">Finger</button>
@@ -101,6 +103,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 </div>
 <div class="pad" id="pad">
   <canvas id="c"></canvas>
+  <canvas id="laser"></canvas>
   <button id="show" class="menubtn" hidden title="Bring the buttons back">Menu</button>
   <div class="hint" id="hint">Write your answer with Apple Pencil, then tap Check and pick your AI app. Drag with a finger to move the page, and pinch with two fingers to zoom.</div>
   <div class="holdring" id="holdring" hidden aria-hidden="true"><svg viewBox="0 0 56 56">
@@ -485,13 +488,39 @@ const fingerAt = () => {
   return { x: x / f.length, y: y / f.length, d: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 };
 };
 
+// The laser draws a glowing line that is never saved: once the Pencil lifts it fades away.
+// It has its own canvas on top of the paper, so it never touches the writing, Undo or the
+// picture that gets sent.
+const laserCanvas = $('laser'), lctx = laserCanvas.getContext('2d'), FADE = 1100;
+let lasers = [], laserPending = false;
+function drawLasers() {
+  laserPending = false;
+  lctx.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
+  const now = performance.now(), Z = dpr * zoom;
+  lasers = lasers.filter(l => !l.up || now - l.up < FADE);
+  lctx.save(); lctx.setTransform(Z, 0, 0, Z, -scrollX * Z, -scrollY * Z);
+  lctx.lineCap = lctx.lineJoin = 'round';
+  for (const l of lasers) {
+    lctx.globalAlpha = l.up ? Math.cos((now - l.up) / FADE * Math.PI / 2) : 1;   // fades slowly at first, then faster
+    lctx.beginPath(); lctx.moveTo(l.pts[0].x, l.pts[0].y);
+    for (const q of l.pts) lctx.lineTo(q.x, q.y);
+    if (l.pts.length === 1) lctx.lineTo(l.pts[0].x + 0.01, l.pts[0].y);   // a tap still shows a dot
+    lctx.strokeStyle = 'rgba(255, 59, 48, .3)'; lctx.lineWidth = 10 / zoom; lctx.stroke();   // glow
+    lctx.strokeStyle = '#ff3b30'; lctx.lineWidth = 3.5 / zoom; lctx.stroke();
+  }
+  lctx.restore();
+  if (lasers.some(l => l.up)) laserFrame();              // keep fading
+}
+function laserFrame() { if (!laserPending) { laserPending = true; requestAnimationFrame(drawLasers); } }
+
 function resize() {
   const r = $('pad').getBoundingClientRect();
   dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
   const cw = Math.max(1, Math.round(W * dpr)), ch = Math.max(1, Math.round(H * dpr));
   if (cw === canvas.width && ch === canvas.height) return;   // resizing wipes the canvas, so only do it when the size really changed
   canvas.width = cw; canvas.height = ch;
-  redraw();
+  laserCanvas.width = cw; laserCanvas.height = ch;
+  redraw(); drawLasers();
 }
 new ResizeObserver(resize).observe($('pad'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
@@ -604,6 +633,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (tool === 'eraser') { action = { id: e.pointerId, type: e.pointerType, kind: 'erase', before: strokes, last: p }; eraseAt(p); eraserPos = p; redraw(); return; }
+  if (tool === 'laser') { const l = { pts: [p] }; lasers.push(l); action = { id: e.pointerId, type: e.pointerType, kind: 'laser', l }; laserFrame(); return; }
   // Select: grab the resize handle, grab the selection to move it, or start circling something new.
   if (sel) {
     const b = sel.box, m = BOX_PAD / zoom;
@@ -658,11 +688,12 @@ canvas.addEventListener('pointermove', e => {
       for (let i = 1; i <= n; i++) eraseAt({ x: a.x + (p.x - a.x) * i / n, y: a.y + (p.y - a.y) * i / n });
       action.last = eraserPos = p;
     }
+    else if (action.kind === 'laser') action.l.pts.push(p);
     else if (action.kind === 'lasso') lasso.push(p);
     else drag.p = p;
   }
   if (drawing) { current.far = Math.max(current.far, Math.hypot(e.clientX - current.sx, e.clientY - current.sy)); drawStroke(); }
-  if (acting) frame();
+  if (acting) action.kind === 'laser' ? laserFrame() : frame();
 });
 // iPadOS can quietly drop a canvas's drawing surface, most often in a home-screen app that has
 // been in the background. Drawing on it then does nothing, with no error. So once a stroke is
@@ -706,6 +737,7 @@ function end(e) {
     return;
   }
   if (!action || e.pointerId !== action.id) return;
+  if (action.kind === 'laser') { action.l.up = performance.now(); action = null; laserFrame(); return; }
   if (action.kind === 'erase') {
     if (strokes !== action.before) remember(action.before);
     eraserPos = null;
@@ -896,12 +928,13 @@ $('check').onclick = async () => {
 
 function setTool(t) {
   tool = tool === t ? 'pen' : t;                         // tapping the active tool goes back to the pen
-  for (const name of ['eraser', 'select']) { $(name).classList.toggle('on', tool === name); $(name).setAttribute('aria-pressed', tool === name); }
+  for (const [name, id] of [['eraser', 'eraser'], ['select', 'select'], ['laser', 'laserbtn']]) { $(id).classList.toggle('on', tool === name); $(id).setAttribute('aria-pressed', tool === name); }
   sel = null; lasso = null; eraserPos = null; redraw();
   if (tool === 'select') say('Circle writing, then drag it. Drag the dot to resize, or tap Delete.', 3500);
 }
 $('eraser').onclick = () => setTool('eraser');
 $('select').onclick = () => setTool('select');
+$('laserbtn').onclick = () => setTool('laser');
 $('finger').onclick = () => { fingerOk = !fingerOk; $('finger').classList.toggle('on', fingerOk); $('finger').setAttribute('aria-pressed', fingerOk); };
 function showLock() { $('lock').classList.toggle('on', lockSides); $('lock').setAttribute('aria-pressed', lockSides); }
 $('lock').onclick = () => {
@@ -953,7 +986,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-01a';
+const VERSION = '2026-12-01b';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');

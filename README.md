@@ -62,6 +62,7 @@ so and copies the picture instead, so you can press Ctrl+V.
 | --- | --- |
 | Eraser | Rubs out whatever you drag over; a circle shows where it is. It switches back to the pen when you lift the Pencil. You can also get the eraser by holding the Pencil still in one spot: a ring fills around the tip, and when it is full (about a second and a half) you have the eraser. Rub without lifting. Moving the Pencil before the ring is full cancels it |
 | Select | Circle some writing, then drag it to move it, or drag the dot at its corner to resize it. While something is selected, the Clear button reads **Delete** and removes just that. Tap Select again to go back to the pen |
+| Laser | Draws a glowing red line that fades away about a second after you lift the Pencil, for pointing at things. It is never saved or sent. Tap Laser again to go back to the pen |
 | Undo | Takes back the last thing you did, including an erase, a move, a resize, or a Clear |
 | Clear | Wipes the pad. Undo brings it back |
 | Finger | Lets you draw with a finger. Off by default, so a resting palm never draws |
