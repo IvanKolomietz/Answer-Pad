@@ -60,6 +60,10 @@ button.on { background: var(--fg); color: var(--panel); border-color: var(--fg);
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; padding: 9px 18px; }
 [hidden] { display: none !important; }
 .menubtn { position: absolute; z-index: 1; top: 8px; right: 8px; padding: 6px 10px; font-size: 13px; opacity: .8; }
+.holdring { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; }
+.holdring svg { display: block; width: 100%; height: 100%; }
+.holdring circle { fill: none; stroke: var(--accent); stroke-width: 5; }
+.holdring .track { opacity: .25; }
 .sheet {
   position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; max-width: 380px; margin: 0 auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
@@ -99,6 +103,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   <canvas id="c"></canvas>
   <button id="show" class="menubtn" hidden title="Bring the buttons back">Menu</button>
   <div class="hint" id="hint">Write your answer with Apple Pencil, then tap Check and pick your AI app. Drag with a finger to move the page, and pinch with two fingers to zoom.</div>
+  <div class="holdring" id="holdring" hidden aria-hidden="true"><svg viewBox="0 0 56 56">
+    <circle class="track" cx="28" cy="28" r="22"/>
+    <circle id="holdfill" cx="28" cy="28" r="22" stroke-dasharray="138.2" stroke-dashoffset="138.2" transform="rotate(-90 28 28)"/>
+  </svg></div>
   <div class="status" id="status" role="status"></div>
   <div class="sheet" id="sheet" hidden>
     <strong>Send answers to your laptop</strong>
@@ -494,20 +502,36 @@ function pt(e) {
 }
 let lastPen = -1e9;   // when the Pencil last touched the paper
 let dropped = null;   // a stroke the system cancelled mid-line, in case the Pencil carries straight on
-// Holding the Pencil still in one spot switches to the eraser. The dot the hold left is taken
-// away, and the same touch carries on as the eraser: rub, then lift to go back to the pen.
-// The hold is long enough that resting the Pencil on the paper before writing doesn't count.
-const HOLD_MS = 800, HOLD_PX = 5;
+// Holding the Pencil still in one spot switches to the eraser. After a moment a ring starts to
+// fill around the tip, and the switch happens only when it is full, so a Pencil resting on the
+// paper while you think gives fair warning: move it even slightly and the ring goes away.
+// Once switched, the dot the hold left is taken away and the same touch carries on as the
+// eraser: rub, then lift to go back to the pen.
+const RING_AT = 500, HOLD_MS = 1500, HOLD_PX = 5, RING_LEN = 138.2;
 function startHold(c) {
-  setTimeout(() => {
-    if (current !== c || c.resumed || c.far >= HOLD_PX || tool !== 'pen') return;
+  const ring = $('holdring');
+  const tick = () => {
+    if (current !== c || c.resumed || c.far >= HOLD_PX || tool !== 'pen') { ring.hidden = true; return; }
+    const t = performance.now() - c.t0;
+    if (t < HOLD_MS) {
+      if (t >= RING_AT) {
+        const pad = $('pad').getBoundingClientRect();
+        ring.style.left = (c.sx - pad.left) + 'px'; ring.style.top = (c.sy - pad.top) + 'px';
+        $('holdfill').setAttribute('stroke-dashoffset', RING_LEN * (1 - (t - RING_AT) / (HOLD_MS - RING_AT)));
+        ring.hidden = false;
+      }
+      setTimeout(tick, 16);
+      return;
+    }
+    ring.hidden = true;
     const p = c.s.pts[0];
     strokes = history.pop(); current = null;
     setTool('eraser');
     action = { id: c.id, type: 'pen', kind: 'erase', before: strokes, last: p };
     eraserPos = p; redraw();
     say('Eraser: rub out, lift to go back to the pen', 2200);
-  }, HOLD_MS);
+  };
+  setTimeout(tick, RING_AT);
 }
 
 // Stop Safari's own touch gestures (scroll bounce, double-tap zoom, long-press) from
@@ -929,7 +953,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-11-30e';
+const VERSION = '2026-11-30f';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
