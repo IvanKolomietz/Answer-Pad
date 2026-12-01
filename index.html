@@ -488,28 +488,51 @@ const fingerAt = () => {
   return { x: x / f.length, y: y / f.length, d: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 };
 };
 
-// The laser draws a glowing line that is never saved: once the Pencil lifts it fades away.
-// It has its own canvas on top of the paper, so it never touches the writing, Undo or the
-// picture that gets sent.
-const laserCanvas = $('laser'), lctx = laserCanvas.getContext('2d'), FADE = 1100;
-let lasers = [], laserPending = false;
+// The laser draws a glowing neon line that is never saved. Lines stay while you keep drawing;
+// once the Pencil has been up for a moment, they disappear from where you started toward where
+// you finished, like a tail being pulled in. Putting the Pencil down again brings them all back.
+// The laser has its own canvas on top of the paper, so it never touches the writing, Undo or
+// the picture that gets sent.
+const laserCanvas = $('laser'), lctx = laserCanvas.getContext('2d');
+const LASER_WAIT = 600, LASER_FADE = 900, LASER_SOFT = 0.3;   // ms before fading, ms to fade, length of the soft edge
+// Neon: a wide faint glow, a brighter band, and a nearly white core. [width, colour, opacity]
+const NEON = [[18, '#ff1f4b', 0.16], [9, '#ff1f4b', 0.45], [4, '#ff4d6d', 0.9], [1.6, '#fff0f3', 1]];
+let lasers = [], laserUp = 0, laserPending = false;
+function neon(pts, from, to, a) {
+  lctx.beginPath(); lctx.moveTo(pts[from].x, pts[from].y);
+  for (let i = from + 1; i <= to; i++) lctx.lineTo(pts[i].x, pts[i].y);
+  if (to === from) lctx.lineTo(pts[from].x + 0.01, pts[from].y);   // a tap still shows a dot
+  for (const [w, color, o] of NEON) { lctx.globalAlpha = a * o; lctx.strokeStyle = color; lctx.lineWidth = w / zoom; lctx.stroke(); }
+}
 function drawLasers() {
   laserPending = false;
   lctx.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
-  const now = performance.now(), Z = dpr * zoom;
-  lasers = lasers.filter(l => !l.up || now - l.up < FADE);
+  const down = !!(action && action.kind === 'laser');
+  const p = down ? 0 : Math.max(0, (performance.now() - laserUp - LASER_WAIT) / LASER_FADE);
+  if (p >= 1) lasers = [];
+  if (!lasers.length) return;
+  // Every bit of line gets a place u from 0 (first drawn) to 1 (last drawn). The vanishing point
+  // f moves from before the start to the end; bits just ahead of it are part faded.
+  const f = -LASER_SOFT + p * (1 + LASER_SOFT);
+  let total = 0; for (const l of lasers) total += Math.max(1, l.pts.length - 1);
+  const Z = dpr * zoom;
   lctx.save(); lctx.setTransform(Z, 0, 0, Z, -scrollX * Z, -scrollY * Z);
   lctx.lineCap = lctx.lineJoin = 'round';
+  let k = 0;
   for (const l of lasers) {
-    lctx.globalAlpha = l.up ? Math.cos((now - l.up) / FADE * Math.PI / 2) : 1;   // fades slowly at first, then faster
-    lctx.beginPath(); lctx.moveTo(l.pts[0].x, l.pts[0].y);
-    for (const q of l.pts) lctx.lineTo(q.x, q.y);
-    if (l.pts.length === 1) lctx.lineTo(l.pts[0].x + 0.01, l.pts[0].y);   // a tap still shows a dot
-    lctx.strokeStyle = 'rgba(255, 59, 48, .3)'; lctx.lineWidth = 10 / zoom; lctx.stroke();   // glow
-    lctx.strokeStyle = '#ff3b30'; lctx.lineWidth = 3.5 / zoom; lctx.stroke();
+    const n = Math.max(1, l.pts.length - 1), last = l.pts.length - 1;
+    // Neighbouring bits with the same brightness (in tenths) are drawn as one line, so the glow has no beads.
+    let start = 0, level = -1;
+    for (let i = 0; i <= n; i++) {
+      const lv = i < n ? Math.round(Math.max(0, Math.min(1, ((k + i + 0.5) / total - f) / LASER_SOFT)) * 10) : -1;
+      if (lv === level) continue;
+      if (level > 0) neon(l.pts, start, Math.min(i, last), level / 10);
+      start = i; level = lv;
+    }
+    k += n;
   }
   lctx.restore();
-  if (lasers.some(l => l.up)) laserFrame();              // keep fading
+  if (!down) laserFrame();                               // keep fading
 }
 function laserFrame() { if (!laserPending) { laserPending = true; requestAnimationFrame(drawLasers); } }
 
@@ -633,7 +656,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (tool === 'eraser') { action = { id: e.pointerId, type: e.pointerType, kind: 'erase', before: strokes, last: p }; eraseAt(p); eraserPos = p; redraw(); return; }
-  if (tool === 'laser') { const l = { pts: [p] }; lasers.push(l); action = { id: e.pointerId, type: e.pointerType, kind: 'laser', l }; laserFrame(); return; }
+  if (tool === 'laser') { const l = { pts: [{ x: p.x, y: p.y }] }; lasers.push(l); action = { id: e.pointerId, type: e.pointerType, kind: 'laser', l }; laserFrame(); return; }
   // Select: grab the resize handle, grab the selection to move it, or start circling something new.
   if (sel) {
     const b = sel.box, m = BOX_PAD / zoom;
@@ -688,7 +711,7 @@ canvas.addEventListener('pointermove', e => {
       for (let i = 1; i <= n; i++) eraseAt({ x: a.x + (p.x - a.x) * i / n, y: a.y + (p.y - a.y) * i / n });
       action.last = eraserPos = p;
     }
-    else if (action.kind === 'laser') action.l.pts.push(p);
+    else if (action.kind === 'laser') action.l.pts.push({ x: p.x, y: p.y });
     else if (action.kind === 'lasso') lasso.push(p);
     else drag.p = p;
   }
@@ -737,7 +760,7 @@ function end(e) {
     return;
   }
   if (!action || e.pointerId !== action.id) return;
-  if (action.kind === 'laser') { action.l.up = performance.now(); action = null; laserFrame(); return; }
+  if (action.kind === 'laser') { laserUp = performance.now(); action = null; laserFrame(); return; }
   if (action.kind === 'erase') {
     if (strokes !== action.before) remember(action.before);
     eraserPos = null;
@@ -986,7 +1009,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-01b';
+const VERSION = '2026-12-01c';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
