@@ -640,6 +640,29 @@ canvas.addEventListener('pointermove', e => {
   if (drawing) { current.far = Math.max(current.far, Math.hypot(e.clientX - current.sx, e.clientY - current.sy)); drawStroke(); }
   if (acting) frame();
 });
+// iPadOS can quietly drop a canvas's drawing surface, most often in a home-screen app that has
+// been in the background. Drawing on it then does nothing, with no error. So once a stroke is
+// finished, look at one pixel in its middle: if the ink isn't there, rebuild the surface
+// (setting the canvas's width does that) and draw the page again.
+let debugLog = () => {};
+function inkShows(s) {
+  // The curve passes exactly through the point halfway between two Pencil positions.
+  const k = Math.max(0, (s.pts.length >> 1) - 1), a = s.pts[k], b = s.pts[Math.min(k + 1, s.pts.length - 1)];
+  const q = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, Z = dpr * zoom;
+  const x = Math.round((q.x - scrollX) * Z), y = Math.round((q.y - scrollY) * Z);
+  if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return true;
+  try { return ctx.getImageData(x, y, 1, 1).data[3] > 0; } catch (e) { return true; }
+}
+function makeSureItShows(s) {
+  if (inkShows(s)) return;
+  debugLog('ink missing after drawing: rebuilding the canvas');
+  canvas.width = canvas.width; free(under); under = null;
+  redraw();
+  debugLog(inkShows(s) ? 'rebuilt: ink shows now' : 'rebuilt: ink STILL missing');
+}
+canvas.addEventListener('contextlost', () => debugLog('canvas lost'));
+canvas.addEventListener('contextrestored', () => { debugLog('canvas restored'); redraw(); });
+
 function end(e) {
   if (e.pointerType === 'pen') lastPen = performance.now();
   if (e.pointerType === 'touch') {
@@ -655,6 +678,7 @@ function end(e) {
     c.s.shape = shapeOf(c.s); c.s.bb = c.box;              // the shape is built once and kept for every later redraw
     current = null;
     redraw();                                             // the whole page, so nothing can stay missing
+    makeSureItShows(c.s);
     return;
   }
   if (!action || e.pointerId !== action.id) return;
@@ -905,7 +929,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-11-30d';
+const VERSION = '2026-11-30e';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -921,7 +945,7 @@ if (debugOn) {
   box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9;margin:0;padding:8px;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.75);color:#fff;border-radius:8px;pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap';
   document.body.append(box);
   let moves = 0, ignored = 0, t0 = performance.now();
-  const show = () => { box.textContent = log.join('\n') + `\nmoves ${moves}  ignored while touching ${ignored}  strokes ${strokes.length}  canvas ${canvas.width}x${canvas.height}`; };
+  const show = () => { box.textContent = log.join('\n') + `\nmoves ${moves}  ignored while touching ${ignored}  strokes ${strokes.length} (last ${strokes.length ? strokes[strokes.length - 1].pts.length : 0} pts)  canvas ${canvas.width}x${canvas.height}`; };
   const note = e => {
     const state = current ? 'drawing ' + current.id : action ? action.kind + ' ' + action.id : 'idle';
     log.push(((performance.now() - t0) / 1000).toFixed(2) + 's ' + e.type + ' ' + e.pointerType + ' ' + e.pointerId + ' | ' + state + ' | tool ' + tool);
@@ -930,6 +954,7 @@ if (debugOn) {
   };
   for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'gotpointercapture']) canvas.addEventListener(t, note, true);
   const oops = text => { log.push('ERROR ' + String(text).slice(0, 120)); if (log.length > 14) log.shift(); show(); };
+  debugLog = text => { log.push('>> ' + text); if (log.length > 14) log.shift(); show(); };
   addEventListener('error', e => oops(e.message + ' @' + e.lineno));
   addEventListener('unhandledrejection', e => oops((e.reason && e.reason.message) || e.reason));
   canvas.addEventListener('pointermove', e => {
