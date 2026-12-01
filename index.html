@@ -953,7 +953,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-11-30f';
+const VERSION = '2026-12-01a';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -979,6 +979,20 @@ if (debugOn) {
   for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'gotpointercapture']) canvas.addEventListener(t, note, true);
   const oops = text => { log.push('ERROR ' + String(text).slice(0, 120)); if (log.length > 14) log.shift(); show(); };
   debugLog = text => { log.push('>> ' + text); if (log.length > 14) log.shift(); show(); };
+  // Pencil touches that never become a stroke: ones landing on something other than the paper,
+  // and raw touches that iPadOS sends without the matching pointer events.
+  let lastPointerDown = -1e9;
+  canvas.addEventListener('pointerdown', () => { lastPointerDown = performance.now(); }, true);
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' && e.target !== canvas) debugLog('Pencil landed on ' + (e.target.id || e.target.tagName.toLowerCase()) + ', not the paper');
+  }, true);
+  document.addEventListener('touchstart', e => {
+    for (const t of e.changedTouches) {
+      if (t.touchType !== 'stylus') continue;
+      const at = performance.now();
+      setTimeout(() => { if (lastPointerDown < at - 50) debugLog('Pencil touch arrived without a pointerdown (iPadOS kept it)'); }, 150);
+    }
+  }, { capture: true, passive: true });
   addEventListener('error', e => oops(e.message + ' @' + e.lineno));
   addEventListener('unhandledrejection', e => oops((e.reason && e.reason.message) || e.reason));
   canvas.addEventListener('pointermove', e => {
