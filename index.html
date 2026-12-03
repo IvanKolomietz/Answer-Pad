@@ -352,8 +352,12 @@ function redraw() {
   }
   if (current) drawWholeStroke();
   $('hint').hidden = strokes.length > 0;
-  const label = sel ? 'Delete' : 'Clear';              // with writing selected, Clear removes just that
-  if ($('clear').textContent !== label) $('clear').textContent = label;
+  noteChange();
+  // With writing selected, Clear removes just that, and Send and Copy take just that.
+  for (const [id, whole, part] of [['clear', 'Clear', 'Delete'], ['check', 'Send', 'Send part'], ['copy', 'Copy', 'Copy part']]) {
+    const label = sel ? part : whole;
+    if ($(id).textContent !== label) $(id).textContent = label;
+  }
 }
 
 // While circling or dragging, the page is kept as ready-made pictures, so each screen
@@ -803,13 +807,15 @@ function say(text, ms = 2600) {
 }
 
 // Picture of the work: dark ink on white, cropped to what was written, so any AI can read it.
+// With some writing selected, the picture is of just that part.
 function snapshot() {
-  const b = boxOf(strokes), m = 28, x0 = b.x0 - m, y0 = b.y0 - m;
+  const list = sel ? [...sel.ids] : strokes;
+  const b = boxOf(list), m = 28, x0 = b.x0 - m, y0 = b.y0 - m;
   const w = Math.max(60, b.x1 - b.x0 + 2 * m), h = Math.max(60, b.y1 - b.y0 + 2 * m);
   const scale = Math.max(1, Math.min(3, 1200 / Math.max(w, h)));
   const layer = document.createElement('canvas');
   layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
-  paint(layer.getContext('2d'), strokes, scale, '#111111', x0, y0);
+  paint(layer.getContext('2d'), list, scale, '#111111', x0, y0);
   const out = document.createElement('canvas'); out.width = layer.width; out.height = layer.height;
   const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height); g.drawImage(layer, 0, 0);
   free(layer);
@@ -952,7 +958,7 @@ function setTool(t) {
   tool = tool === t ? 'pen' : t;                         // tapping the active tool goes back to the pen
   for (const [name, id] of [['eraser', 'eraser'], ['select', 'select'], ['laser', 'laserbtn']]) { $(id).classList.toggle('on', tool === name); $(id).setAttribute('aria-pressed', tool === name); }
   sel = null; lasso = null; eraserPos = null; redraw();
-  if (tool === 'select') say('Circle writing, then drag it. Drag the dot to resize, or tap Delete.', 3500);
+  if (tool === 'select') say('Circle writing to move it, resize it, delete it, or send just that part.', 3500);
 }
 $('eraser').onclick = () => setTool('eraser');
 $('select').onclick = () => setTool('select');
@@ -1008,7 +1014,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-02a';
+const VERSION = '2026-12-03a';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -1059,6 +1065,41 @@ if (debugOn) {
   }, true);
   show();
 }
+
+// The page is kept on the iPad, so the writing is still there after the app is closed or the
+// iPad restarts. It is saved a moment after each change, and whenever the app goes into the
+// background. Each stroke is stored as its thickness and a flat list of x, y, pressure.
+const PAGE_KEY = 'answerpad-page';
+let savedRef = null, savedLen = -1, saveTimer = 0, saveWarned = false;
+function savePage() {
+  clearTimeout(saveTimer);
+  const list = strokes.filter(s => !current || s !== current.s);   // never half a stroke
+  const r = v => Math.round(v * 100) / 100;
+  const data = { v: 1, x: r(scrollX), y: r(scrollY), z: r(zoom), strokes: list.map(s => ({ w: r(s.w || 1), p: s.pts.flatMap(q => [r(q.x), r(q.y), r(q.p)]) })) };
+  try { localStorage.setItem(PAGE_KEY, JSON.stringify(data)); savedRef = strokes; savedLen = strokes.length; }
+  catch (e) { if (!saveWarned) { saveWarned = true; say('The page is too big to keep on this iPad. Send or copy it before closing.', 5000); } }
+}
+// Called from redraw, which runs after every change: save soon if the writing changed.
+function noteChange() {
+  if (strokes === savedRef && strokes.length === savedLen) return;
+  clearTimeout(saveTimer); saveTimer = setTimeout(savePage, 600);
+}
+function loadPage() {
+  try {
+    const d = JSON.parse(localStorage.getItem(PAGE_KEY) || 'null');
+    if (!d || d.v !== 1 || !Array.isArray(d.strokes)) return;
+    strokes = d.strokes.filter(s => Array.isArray(s.p) && s.p.length >= 3).map(s => {
+      const pts = [];
+      for (let i = 0; i + 2 < s.p.length; i += 3) pts.push({ x: s.p[i], y: s.p[i + 1], p: s.p[i + 2] });
+      return { pts, w: s.w || 1 };
+    });
+    zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, +d.z || 1)); scrollX = +d.x || 0; scrollY = +d.y || 0;
+    savedRef = strokes; savedLen = strokes.length;
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePage(); });
+addEventListener('pagehide', savePage);
+loadPage();
 
 resize();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

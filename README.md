@@ -67,10 +67,10 @@ picture instead, so you can press Ctrl+V.
 | Button | What it does |
 | --- | --- |
 | Eraser | Rubs out whatever you drag over; a circle shows where it is. It switches back to the pen when you lift the Pencil. You can also get the eraser by holding the Pencil still in one spot: a ring fills around the tip, and when it is full (about a second and a half) you have the eraser. Rub without lifting. Moving the Pencil before the ring is full cancels it |
-| Select | Circle some writing, then drag it to move it, or drag the dot at its corner to resize it. While something is selected, the Clear button reads **Delete** and removes just that. Tap Select again to go back to the pen |
+| Select | Circle some writing, then drag it to move it, or drag the dot at its corner to resize it. While something is selected, Clear reads **Delete** and removes just that, and Send and Copy read **Send part** and **Copy part** and take just that. Tap Select again to go back to the pen |
 | Laser | Draws a glowing neon line for pointing at things. Lines stay while you keep drawing; once the Pencil has been up for a moment they disappear from start to finish. It is never saved or sent. Tap Laser again to go back to the pen |
 | Undo | Takes back the last thing you did, including an erase, a move, a resize, or a Clear |
-| Clear | Wipes the pad. Undo brings it back |
+| Clear | Wipes the pad. Undo brings it back while the app is open |
 | Finger | Lets you draw with a finger. Off by default, so a resting palm never draws |
 | Lock sides | Stops the page sliding left and right, so a finger only moves it up and down. Your choice is remembered |
 | Pen and Eraser sliders | Set how thick the pen writes and how big the eraser is. A preview shows in the middle of the page while you slide, and your choice is remembered |
@@ -86,6 +86,7 @@ picture instead, so you can press Ctrl+V.
 - Your handwriting stays on your device until you tap Send or Copy. The app has no server of its own and collects nothing.
 - The image covers everything you wrote, including parts scrolled off screen. It is cropped to your writing, in dark ink on white, so it is easy for an AI to read.
 - It works offline once it has been opened one time.
+- Your page is kept on the iPad, so your writing is still there after you close the app or restart the iPad. Clear starts a fresh page.
 - On the iPad, Send cannot place your answer into a chat automatically: iPadOS does not let one app type into another, so the share menu is the hand-off. On a laptop, the extension below can.
 
 ## Running it yourself
