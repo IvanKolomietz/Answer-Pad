@@ -95,7 +95,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   <span class="spacer"></span>
   <button id="laptop" aria-pressed="false">Laptop</button>
   <button id="copy">Copy</button>
-  <button id="check" class="primary">Check</button>
+  <button id="check" class="primary">Send</button>
 </div>
 <div class="bar sizes" id="sizes">
   <label>Pen <input id="pensize" type="range" min="0.4" max="3" step="0.1" value="1" aria-label="Pen thickness"></label>
@@ -105,7 +105,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   <canvas id="c"></canvas>
   <canvas id="laser"></canvas>
   <button id="show" class="menubtn" hidden title="Bring the buttons back">Menu</button>
-  <div class="hint" id="hint">Write your answer with Apple Pencil, then tap Check and pick your AI app. Drag with a finger to move the page, and pinch with two fingers to zoom.</div>
+  <div class="hint" id="hint">Write your answer with Apple Pencil, then tap Send and pick your AI app. Drag with a finger to move the page, and pinch with two fingers to zoom.</div>
   <div class="holdring" id="holdring" hidden aria-hidden="true"><svg viewBox="0 0 56 56">
     <circle class="track" cx="28" cy="28" r="22"/>
     <circle id="holdfill" cx="28" cy="28" r="22" stroke-dasharray="138.2" stroke-dashoffset="138.2" transform="rotate(-90 28 28)"/>
@@ -902,7 +902,6 @@ function showLaptopState() {
   $('laptop').classList.toggle('on', !!laptopCode);
   $('laptop').setAttribute('aria-pressed', !!laptopCode);
   $('unpair').hidden = !laptopCode;
-  $('check').textContent = laptopCode ? 'Send' : 'Check';
 }
 const RECEIVE_URL = new URL('receive.html', location.href).href;
 $('recvurl').href = RECEIVE_URL;
@@ -915,7 +914,7 @@ $('laptop').onclick = () => { $('sheet').hidden = !$('sheet').hidden; if (!$('sh
 $('closesheet').onclick = () => { $('sheet').hidden = true; };
 $('unpair').onclick = () => {
   laptopCode = null; link = null; try { localStorage.removeItem(CODE_KEY); } catch (e) {}
-  $('code').value = ''; $('sheetmsg').textContent = 'Check uses the share menu again.'; showLaptopState();
+  $('code').value = ''; $('sheetmsg').textContent = 'Send uses the share menu again.'; showLaptopState();
 };
 $('pair').onclick = async () => {
   const code = AP.clean($('code').value);
@@ -933,7 +932,7 @@ $('pair').onclick = async () => {
 };
 showLaptopState();
 
-// Check: hand the picture to the AI app picked in the share menu, or send it to the paired laptop.
+// Send: hand the picture to the AI app picked in the share menu, or send it to the paired laptop.
 $('check').onclick = async () => {
   if (!strokes.length) { say('Write something first'); return; }
   if (laptopCode) { sendToLaptop(); return; }
@@ -1009,7 +1008,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-01c';
+const VERSION = '2026-12-02a';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');

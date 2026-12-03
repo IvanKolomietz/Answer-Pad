@@ -1,11 +1,19 @@
-// Runs inside claude.ai. One Claude tab at a time listens for answers from the iPad: the tab
-// showing the chosen chat, or, with no chat chosen, any Claude tab. An answer is attached to the
-// message box and left there; nothing is sent until you press Send yourself.
+// Runs inside Claude, ChatGPT and Gemini. One tab at a time listens for answers from the iPad:
+// the tab showing the chosen chat, or, with no chat chosen, the AI chat tab used most recently.
+// An answer is attached to the message box and left there; nothing is sent until you press
+// Send yourself.
 (() => {
-  let settings = { code: '', chat: '' };
+  let settings = { code: '', chat: '', active: '' };
+  // Which tab is "most recently used": each tab has an id, and the one you last opened or
+  // switched to writes its id down.
+  const me = Math.random().toString(36).slice(2);
+  const claim = () => { if (!document.hidden) chrome.storage.local.set({ active: me }); };
 
   // --- Putting the answer into the message box ----------------------------------------------
-  const box = () => document.querySelector('div.ProseMirror[contenteditable="true"]') || document.querySelector('[contenteditable="true"]');
+  // The message box on each site: ChatGPT's and Claude's are ProseMirror editors, Gemini's sits
+  // inside its rich-textarea. Anything editable is the fallback.
+  const box = () => document.querySelector('#prompt-textarea[contenteditable="true"], div.ProseMirror[contenteditable="true"], rich-textarea [contenteditable="true"]')
+    || document.querySelector('[contenteditable="true"]') || document.querySelector('textarea');
 
   // Hand Claude the file with `give(files)`, then wait to see a picture preview appear, which is
   // how Claude shows an attachment.
@@ -60,29 +68,31 @@
   }
 
   // --- Which tab listens ---------------------------------------------------------------------
-  // Claude changes chats without reloading the page, so the address is checked every second.
-  // The lock means two Claude tabs never both take the same answer.
+  // These sites change chats without reloading the page, so the address is checked every second.
+  // The lock means two tabs of the same site never both take the same answer.
   let wanted = '', release = null, gen = 0;
   function check() {
-    const path = AP.chatPath(settings.chat);
-    const here = location.pathname.replace(/\/$/, '');
-    const want = settings.code.length === 8 && path !== null && (path === '' || here === path) ? settings.code : '';
+    const target = AP.chatTarget(settings.chat);
+    const here = location.hostname + location.pathname.replace(/\/$/, '');
+    const mine = target === '' ? settings.active === me : here === target;
+    const want = settings.code.length === 8 && target !== null && mine ? settings.code : '';
     if (want === wanted) return;
-    wanted = want; const mine = ++gen;
+    wanted = want; const turn = ++gen;
     if (release) { release(); release = null; }
     if (!want) return;
     navigator.locks.request('answer-pad-listen', () => new Promise(res => {
-      if (gen !== mine) return res();
+      if (gen !== turn) return res();
       const stop = AP.listen(want, { image: arrive });
       release = () => { stop(); res(); };
     }));
   }
 
-  chrome.storage.local.get(['code', 'chat'], s => { settings = { code: s.code || '', chat: s.chat || '' }; check(); });
+  chrome.storage.local.get(['code', 'chat', 'active'], s => { settings = { code: s.code || '', chat: s.chat || '', active: s.active || '' }; claim(); check(); });
   chrome.storage.onChanged.addListener(ch => {
-    if (ch.code) settings.code = ch.code.newValue || '';
-    if (ch.chat) settings.chat = ch.chat.newValue || '';
+    for (const k of ['code', 'chat', 'active']) if (ch[k]) settings[k] = ch[k].newValue || '';
     check();
   });
+  addEventListener('focus', claim);
+  document.addEventListener('visibilitychange', claim);
   setInterval(check, 1000);
 })();

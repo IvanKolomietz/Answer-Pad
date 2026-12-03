@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Answer Pad to Claude</title>
+<title>Answer Pad to AI chat</title>
 <style>
 :root { --bg: #f1f4f3; --panel: #fff; --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7; --accent: #1f6f5c; --accent-fg: #fff; --good: #1c7a43; --warn: #99590a; }
 @media (prefers-color-scheme: dark) {
@@ -26,16 +26,16 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 </head>
 <body>
 <main>
-  <h1>Answer Pad to Claude</h1>
+  <h1>Answer Pad to AI chat</h1>
   <div class="field">
     <label class="label" for="code">Pairing code</label>
     <input id="code" maxlength="9" autocomplete="off" spellcheck="false">
     <p class="muted">Type this code after tapping Laptop in Answer Pad. To keep using the code you already have, type the one from your Receive page here.</p>
   </div>
   <div class="field">
-    <label class="label" for="chat">Claude chat link</label>
-    <input id="chat" placeholder="https://claude.ai/chat/…" autocomplete="off" spellcheck="false">
-    <p class="muted">Copy the chat's address from the address bar and paste it here. Leave it empty to use whichever Claude tab is open.</p>
+    <label class="label" for="chat">Chat link</label>
+    <input id="chat" placeholder="https://chatgpt.com/c/…" autocomplete="off" spellcheck="false">
+    <p class="muted">A Claude, ChatGPT or Gemini chat. Copy its address from the address bar and paste it here. Leave it empty to use the AI chat tab you used last.</p>
   </div>
   <div class="row">
     <button class="primary" id="save">Save</button>

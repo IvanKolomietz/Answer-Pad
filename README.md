@@ -14,7 +14,7 @@ When an AI tutor asks for your answer, typing fractions, exponents and integrals
 2. Tap Share, then **Add to Home Screen**. It opens like an app from then on.
 3. Keep your notes app open and bring Answer Pad in as a Slide Over or small window.
 4. Write your answer with Apple Pencil. Need more room? Drag with a finger to move the page in any direction (two fingers when **Finger** is on), and pinch with two fingers to zoom in or out.
-5. Tap **Check**, pick your AI app (ChatGPT, Claude, Gemini and so on) from the share menu, and send.
+5. Tap **Send**, pick your AI app (ChatGPT, Claude, Gemini and so on) from the share menu, and send.
 
 **Copy** puts the picture on the clipboard instead, for pasting into a chat by hand.
 
@@ -24,37 +24,43 @@ If you chat with your AI on a laptop, the pad can send your answer there instead
 
 1. On the laptop, open https://ivankolomietz.github.io/Answer-Pad/receive.html and leave it open next to your chat. It shows an 8-character code.
 2. In Answer Pad on the iPad, tap **Laptop**, type the code, and tap **Connect**. You only do this once; the code is remembered.
-3. The Check button now says **Send**. Tap it and your answer appears on the laptop page.
+3. Tap **Send** and your answer appears on the laptop page instead of opening the share menu.
 4. On the laptop, click **Copy** and press Ctrl+V in your chat.
 
 Answers travel through the free public relay [ntfy.sh](https://ntfy.sh), with [ntfy.envs.net](https://ntfy.envs.net) as a backup, as ordinary web traffic, so this works on school and office Wi-Fi that stops devices from reaching each other directly. Each answer is encrypted on the iPad with a key made from the pairing code and decrypted on the laptop, so the relay only carries scrambled data. The relay keeps that scrambled copy for a few hours and then deletes it. The relays limit how much one network can use them, so on a crowded network one of them can refuse for a while. The laptop page listens on both and the pad switches to the other one by itself; if both refuse, Copy still works.
 
 To go back to the share menu, tap **Laptop**, then **Stop sending to laptop**.
 
-## Sending straight into a Claude chat
+## Sending straight into your AI chat
 
-The `extension` folder is a small Chrome or Edge extension. With it, answers from the iPad go
-into your Claude chat's message box instead of the Receive page. Nothing is sent until you
-check the picture and press Send yourself.
+Every way of sending works with any AI that accepts pictures: the share menu on the iPad, Copy,
+and the Receive page on a laptop (which copies each answer so you can press Ctrl+V in any chat).
+
+The `extension` folder goes one step further on a laptop. It is a small Chrome or Edge extension
+that puts each answer straight into the message box of your chat on **Claude** (claude.ai),
+**ChatGPT** (chatgpt.com) or **Gemini** (gemini.google.com), instead of the Receive page.
+Nothing is sent until you check the picture and press Send yourself.
 
 Installing it (once):
 
 1. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
 2. Click **Load unpacked** and pick the `extension` folder inside this project.
-3. Click the puzzle-piece icon in the toolbar and pin **Answer Pad to Claude**.
+3. Click the puzzle-piece icon in the toolbar and pin **Answer Pad to AI chat**.
+
+After updating the files, click the extension's reload button on that page, then refresh your chat tabs.
 
 Using it:
 
 1. Click the extension's icon. It shows a pairing code. To keep the code your iPad already
    uses, type the one from the Receive page instead, then click Save.
-2. Open the Claude chat you want, click the icon again and click **Use this tab's chat**, or
-   paste the chat's link. Leave the link empty to use whichever Claude tab is open.
+2. Open the chat you want, click the icon again and click **Use this tab's chat**, or paste the
+   chat's link. Leave the link empty to use the AI chat tab you used last.
 3. On the iPad, tap Laptop, enter the code if it is new, and tap Send. The answer appears in
    the message box, and a note says to check it and press Send.
 
-Keep that chat open in a tab. It only works on claude.ai in the browser, not in the Claude
-desktop app. If Claude's website changes and the picture stops appearing, the extension says
-so and copies the picture instead, so you can press Ctrl+V.
+Keep that chat open in a tab. It only works on those websites in the browser, not in desktop
+apps. If a site changes and the picture stops appearing, the extension says so and copies the
+picture instead, so you can press Ctrl+V.
 
 ## Buttons
 
@@ -71,16 +77,16 @@ so and copies the picture instead, so you can press Ctrl+V.
 | Hide | Tucks all the buttons away so the whole window is paper. Tap the small **Menu** button in the corner to bring them back |
 | Laptop | Pairs the pad with a laptop so answers are sent there |
 | Copy | Copies your answer as an image |
-| Check | Sends your answer to an AI app through the share menu. Reads **Send** when paired with a laptop |
+| Send | Sends your answer to an AI app through the share menu, or to your laptop when it is paired |
 
 ## Good to know
 
 - It works with any AI app that accepts images. Nothing is tied to one company.
 - No account, no sign-up, no API key.
-- Your handwriting stays on your device until you tap Check, Send or Copy. The app has no server of its own and collects nothing.
+- Your handwriting stays on your device until you tap Send or Copy. The app has no server of its own and collects nothing.
 - The image covers everything you wrote, including parts scrolled off screen. It is cropped to your writing, in dark ink on white, so it is easy for an AI to read.
 - It works offline once it has been opened one time.
-- Check cannot place your answer into a chat automatically: iPadOS does not let one app type into another, so the share menu is the hand-off.
+- On the iPad, Send cannot place your answer into a chat automatically: iPadOS does not let one app type into another, so the share menu is the hand-off. On a laptop, the extension below can.
 
 ## Running it yourself
 
@@ -92,7 +98,7 @@ The app is a few static files with no build step:
 - `manifest.webmanifest` and the two icons make it installable
 - `sw.js` keeps it working offline
 
-Serve the folder from any web server. Copy, Check and Add to Home Screen need a secure address (`https`) or `localhost`:
+Serve the folder from any web server. Copy, Send and Add to Home Screen need a secure address (`https`) or `localhost`:
 
 ```
 python -m http.server 8000

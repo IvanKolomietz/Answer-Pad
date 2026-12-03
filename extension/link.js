@@ -15,11 +15,16 @@ const AP = {
   },
   clean: code => String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
   pretty: code => code.slice(0, 4) + '-' + code.slice(4),
-  // The chat a link points at, as a path such as /chat/1234…, '' for no link, or null if it isn't a Claude link.
-  chatPath(link) {
+  // The AI chat sites the extension works on.
+  SITES: ['claude.ai', 'chatgpt.com', 'gemini.google.com'],
+  // The chat a link points at, as site and path such as chatgpt.com/c/1234…, '' for no link, or
+  // null if it isn't a chat on one of those sites.
+  chatTarget(link) {
     if (!link) return '';
-    try { const u = new URL(link.trim()); return u.hostname === 'claude.ai' && u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : null; }
-    catch (e) { return null; }
+    try {
+      const u = new URL(link.trim());
+      return AP.SITES.includes(u.hostname) && u.pathname.length > 1 ? u.hostname + u.pathname.replace(/\/$/, '') : null;
+    } catch (e) { return null; }
   },
 
   // The code is never sent anywhere. It is turned into a channel name and an encryption key,

@@ -11,21 +11,21 @@ chrome.storage.local.get(['code', 'chat'], s => {
 function save() {
   const code = AP.clean($('code').value), chat = $('chat').value.trim();
   if (code.length !== 8) return say('The code is 8 characters.', 'warn');
-  if (AP.chatPath(chat) === null) return say('That is not a Claude chat link. It should start with https://claude.ai/', 'warn');
+  if (AP.chatTarget(chat) === null) return say('That is not a chat link from claude.ai, chatgpt.com or gemini.google.com.', 'warn');
   chrome.storage.local.set({ code, chat }, () => {
     $('code').value = AP.pretty(code);
-    say(chat ? 'Saved. Keep that chat open in a tab.' : 'Saved. Keep a Claude tab open.', 'good');
+    say(chat ? 'Saved. Keep that chat open in a tab.' : 'Saved. Answers go to the AI chat tab you used last.', 'good');
   });
 }
 $('save').onclick = save;
 for (const id of ['code', 'chat']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
 $('new').onclick = () => { $('code').value = AP.pretty(AP.newCode()); save(); };
-// Fill in the chat shown in the tab in front, if it is a Claude chat. Only the address of that
+// Fill in the chat shown in the tab in front, if it is an AI chat. Only the address of that
 // one tab is read, and only when this button is clicked.
 $('here').onclick = () => {
   chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     const url = tabs[0] && tabs[0].url;
-    if (url && AP.chatPath(url)) { $('chat').value = url.split(/[?#]/)[0]; save(); }
-    else say('Open the Claude chat in this tab first, or paste its link.', 'warn');
+    if (url && AP.chatTarget(url)) { $('chat').value = url.split(/[?#]/)[0]; save(); }
+    else say('Open the chat in this tab first, or paste its link.', 'warn');
   });
 };
