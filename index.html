@@ -89,6 +89,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   <button id="laserbtn" aria-pressed="false" title="Point at things with a line that fades away">Laser</button>
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
+  <button id="dup" hidden title="Make a copy of the selected writing">Duplicate</button>
   <button id="finger" aria-pressed="false" title="Allow drawing with a finger">Finger</button>
   <button id="lock" aria-pressed="false" title="Stop the page sliding left and right">Lock sides</button>
   <button id="hide" title="Hide all the buttons to leave more room for writing">Hide</button>
@@ -358,6 +359,7 @@ function redraw() {
     const label = sel ? part : whole;
     if ($(id).textContent !== label) $(id).textContent = label;
   }
+  $('dup').hidden = !sel;
 }
 
 // While circling or dragging, the page is kept as ready-made pictures, so each screen
@@ -993,6 +995,18 @@ for (const [id, kind] of [['pensize', 'pen'], ['erasersize', 'eraser']]) {
     clearTimeout(sizeTimer); sizeTimer = setTimeout(() => { sizeHint = null; redraw(); }, 900);
   };
 }
+// Duplicate puts a copy of the selection a little below and to the right, and selects the copy,
+// so it can be dragged straight to where it should go.
+$('dup').onclick = () => {
+  if (!sel) return;
+  const d = 24 / zoom;
+  const copies = [...sel.ids].map(s => ({ pts: s.pts.map(q => ({ x: q.x + d, y: q.y + d, p: q.p })), w: s.w }));
+  remember(strokes);
+  strokes = strokes.concat(copies);
+  sel = { ids: new Set(copies), box: boxOf(copies) };
+  redraw();
+  say('Duplicated. Drag the copy where you want it.');
+};
 $('undo').onclick = () => {
   if (!history.length) { say('Nothing to undo'); return; }
   strokes = history.pop(); sel = null; lasso = null; setScroll(scrollX, scrollY); redraw();
@@ -1014,7 +1028,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-03a';
+const VERSION = '2026-12-03b';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
