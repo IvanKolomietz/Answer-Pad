@@ -14,7 +14,10 @@ function save() {
   if (AP.chatTarget(chat) === null) return say('That is not a chat link from claude.ai, chatgpt.com or gemini.google.com.', 'warn');
   chrome.storage.local.set({ code, chat }, () => {
     $('code').value = AP.pretty(code);
-    say(chat ? 'Saved. Keep that chat open in a tab.' : 'Saved. Answers go to the AI chat tab you used last.', 'good');
+    const t = AP.chatTarget(chat);
+    say(!t ? 'Saved. Answers go to the AI chat tab you used last.'
+      : t.includes('/') ? 'Saved. Keep that chat open in a tab.'
+      : 'Saved. Answers go to your ' + AP.siteName(t) + ' tab, whichever chat it shows.', 'good');
   });
 }
 $('save').onclick = save;

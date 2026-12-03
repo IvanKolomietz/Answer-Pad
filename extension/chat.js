@@ -74,7 +74,8 @@
   function check() {
     const target = AP.chatTarget(settings.chat);
     const here = location.hostname + location.pathname.replace(/\/$/, '');
-    const mine = target === '' ? settings.active === me : here === target;
+    // No link: the chat tab used last. A whole site: a tab of that site. One chat: that chat.
+    const mine = target === '' ? settings.active === me : target.includes('/') ? here === target : location.hostname === target;
     const want = settings.code.length === 8 && target !== null && mine ? settings.code : '';
     if (want === wanted) return;
     wanted = want; const turn = ++gen;

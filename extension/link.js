@@ -17,15 +17,18 @@ const AP = {
   pretty: code => code.slice(0, 4) + '-' + code.slice(4),
   // The AI chat sites the extension works on.
   SITES: ['claude.ai', 'chatgpt.com', 'gemini.google.com'],
-  // The chat a link points at, as site and path such as chatgpt.com/c/1234…, '' for no link, or
-  // null if it isn't a chat on one of those sites.
+  // What a chat link points at: one chat, as site and path such as chatgpt.com/c/1234…; a whole
+  // site such as chatgpt.com, for a new chat that has no address of its own yet; '' for no link;
+  // or null if it isn't one of those sites.
   chatTarget(link) {
     if (!link) return '';
     try {
-      const u = new URL(link.trim());
-      return AP.SITES.includes(u.hostname) && u.pathname.length > 1 ? u.hostname + u.pathname.replace(/\/$/, '') : null;
+      const u = new URL(link.trim()), path = u.pathname.replace(/\/$/, '');
+      if (!AP.SITES.includes(u.hostname)) return null;
+      return ['', '/new', '/app'].includes(path) ? u.hostname : u.hostname + path;
     } catch (e) { return null; }
   },
+  siteName: target => ({ 'claude.ai': 'Claude', 'chatgpt.com': 'ChatGPT', 'gemini.google.com': 'Gemini' })[String(target).split('/')[0]] || 'AI chat',
 
   // The code is never sent anywhere. It is turned into a channel name and an encryption key,
   // so the relays only ever carry scrambled data.
