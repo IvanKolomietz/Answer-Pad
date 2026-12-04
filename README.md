@@ -73,6 +73,7 @@ picture instead, so you can press Ctrl+V.
 | Clear | Wipes the pad. Undo brings it back while the app is open |
 | Finger | Lets you draw with a finger. Off by default, so a resting palm never draws |
 | Lock sides | Stops the page sliding left and right, so a finger only moves it up and down. Your choice is remembered |
+| Paper | Picks grid, lined or blank paper. It is only a background: sent and copied pictures are always plain white. Your choice is remembered |
 | Pen and Eraser sliders | Set how thick the pen writes and how big the eraser is. A preview shows in the middle of the page while you slide, and your choice is remembered |
 | Hide | Tucks all the buttons away so the whole window is paper. Tap the small **Menu** button in the corner to bring them back |
 | Laptop | Pairs the pad with a laptop so answers are sent there |

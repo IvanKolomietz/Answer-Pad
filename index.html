@@ -40,6 +40,8 @@ body {
 .sizes { gap: 6px 16px; font-size: 13px; color: var(--muted); }
 .sizes label { flex: 1 1 150px; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .sizes input { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
+.sizes label:has(select) { flex: 0 0 auto; }
+.sizes select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 #laser { pointer-events: none; }
 .hint { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 20px; color: var(--muted); pointer-events: none; }
@@ -101,6 +103,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 <div class="bar sizes" id="sizes">
   <label>Pen <input id="pensize" type="range" min="0.4" max="3" step="0.1" value="1" aria-label="Pen thickness"></label>
   <label>Eraser <input id="erasersize" type="range" min="5" max="45" step="1" value="13" aria-label="Eraser size"></label>
+  <label>Paper <select id="paper" aria-label="Paper"><option value="grid">Grid</option><option value="lined">Lined</option><option value="blank">Blank</option></select></label>
 </div>
 <div class="pad" id="pad">
   <canvas id="c"></canvas>
@@ -312,10 +315,14 @@ function overlay(b) {
 
 // The grid is drawn on the same canvas and in the same pass as the writing, so the two can
 // never be a frame apart while the page is moved or zoomed.
+// The paper can be grid, lined (the same rows without the columns) or blank.
+let paper = 'grid';
+try { paper = ['grid', 'lined', 'blank'].find(k => k === localStorage.getItem('answerpad-paper')) || 'grid'; } catch (e) {}
 function drawGrid(g = ctx) {
+  if (paper === 'blank') return;
   const Z = dpr * zoom, line = Math.max(1, Math.round(dpr));
   g.fillStyle = css('--grid', '#e2e9e6');
-  for (let x = Math.ceil(scrollX / GRID) * GRID, sx; (sx = (x - scrollX) * Z) < canvas.width; x += GRID) g.fillRect(Math.round(sx), 0, line, canvas.height);
+  if (paper === 'grid') for (let x = Math.ceil(scrollX / GRID) * GRID, sx; (sx = (x - scrollX) * Z) < canvas.width; x += GRID) g.fillRect(Math.round(sx), 0, line, canvas.height);
   for (let y = Math.ceil(scrollY / GRID) * GRID, sy; (sy = (y - scrollY) * Z) < canvas.height; y += GRID) g.fillRect(0, Math.round(sy), canvas.width, line);
 }
 // The finished writing that is on screen. The stroke being written is left out: it is drawn last, on its own.
@@ -986,7 +993,12 @@ function setMenu(hidden) {
 $('hide').onclick = () => { $('hide').blur(); setTimeout(() => { resetGestures(); setMenu(true); say('Tap Menu to bring the buttons back.'); }, 60); };
 $('show').onclick = () => { $('show').blur(); setTimeout(() => { resetGestures(); setMenu(false); }, 60); };
 showMenu();
-$('pensize').value = penW; $('erasersize').value = eraseR;
+$('pensize').value = penW; $('erasersize').value = eraseR; $('paper').value = paper;
+$('paper').onchange = e => {
+  paper = e.target.value; e.target.blur();
+  try { localStorage.setItem('answerpad-paper', paper); } catch (err) {}
+  redraw();
+};
 for (const [id, kind] of [['pensize', 'pen'], ['erasersize', 'eraser']]) {
   $(id).oninput = e => {
     if (kind === 'pen') penW = +e.target.value; else eraseR = +e.target.value;
@@ -1028,7 +1040,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-03b';
+const VERSION = '2026-12-04a';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
