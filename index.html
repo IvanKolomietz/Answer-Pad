@@ -16,13 +16,13 @@
 :root {
   --bg: #f1f4f3; --panel: #ffffff; --paper: #fdfdfb; --grid: #e2e9e6;
   --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7;
-  --accent: #1f6f5c; --accent-fg: #ffffff; --ink: #14201c;
+  --accent: #1f6f5c; --accent-fg: #ffffff; --ink: #14201c; --hl: rgba(255, 196, 0, .4);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111615; --panel: #1a2120; --paper: #151b1a; --grid: #222b29;
     --fg: #e6ecea; --muted: #9aa8a3; --line: #2d3836;
-    --accent: #5fc2a8; --accent-fg: #0d1614; --ink: #e9efed;
+    --accent: #5fc2a8; --accent-fg: #0d1614; --ink: #e9efed; --hl: rgba(255, 214, 10, .34);
     color-scheme: dark;
   }
 }
@@ -88,6 +88,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 <div class="bar" id="bar">
   <button id="eraser" aria-pressed="false">Eraser</button>
   <button id="select" aria-pressed="false" title="Circle writing to move or resize it">Select</button>
+  <button id="hlbtn" aria-pressed="false" title="Highlight writing with a see-through yellow marker">Highlight</button>
   <button id="laserbtn" aria-pressed="false" title="Point at things with a line that fades away">Laser</button>
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
@@ -167,12 +168,16 @@ let eraserPos = null;   // where the eraser is, so its circle can be shown
 
 function css(name, fallback) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; }
 function inkColor() { return css('--ink', '#111'); }
+// The highlighter is a wide, see-through yellow stroke of even width, always drawn under the ink.
+const HL_W = 7, HL_PAPER = 'rgba(255, 196, 0, .4)';      // HL_PAPER: the colour in sent pictures, on white
+const hlColor = () => css('--hl', HL_PAPER);
+const strokeColor = s => s.hl ? hlColor() : inkColor();
 function remember(state) { history.push(state); if (history.length > 200) history.shift(); }
 
 // Every stroke is drawn as one solid shape that curves through the points the Pencil reported
 // and swells gradually with pressure, so the writing has no joints or sudden steps in it.
 // The shape is built once per stroke (in page positions) and reused for every later redraw.
-function halfWidth(s, pressure) { return 1.3 * (s.w || 1) * (0.7 + 0.6 * pressure); }
+function halfWidth(s, pressure) { return 1.3 * (s.w || 1) * (s.hl ? 1 : 0.7 + 0.6 * pressure); }
 // Shapes are written out as SVG path text and turned into a Path2D in one go at the end.
 // Adding to a Path2D bit by bit gets slower the bigger it is, which made long strokes lag.
 class PathText {
@@ -223,10 +228,13 @@ function shapeOf(s) {
   addPiece(path, s, pts.length - 1, true);
   return path.done();
 }
-function paint(g, list, scale, color, ox = 0, oy = 0) {
+function paint(g, list, scale, color, ox = 0, oy = 0, hl = hlColor()) {
   const live = current && current.s;
-  g.save(); g.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale); g.fillStyle = color;
-  for (const s of list) g.fill(s === live ? shapeOf(s) : (s.shape || (s.shape = shapeOf(s))));
+  g.save(); g.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
+  for (const mark of [true, false]) {                    // highlights first, so the ink sits on top
+    g.fillStyle = mark ? hl : color;
+    for (const s of list) if (!s.hl === !mark) g.fill(s === live ? shapeOf(s) : (s.shape || (s.shape = shapeOf(s))));
+  }
   g.restore();
 }
 // While a stroke is being written, only its newest part (the "tail", up to TAIL points) is
@@ -275,6 +283,7 @@ function fillPieces(c, from, to, tail, g = ctx) {
 }
 function drawStroke() {
   const c = current, n = c.s.pts.length - 1;
+  if (c.s.hl) { restore(areaOf(c, 0, n)); fillPieces(c, 0, n, true); return; }   // see-through: parts would overlap darker, so redraw it whole
   if (n - c.from > TAIL) {
     // Paint the older half of the tail for good, and keep it in the picture of the page.
     const keep = n - TAIL / 2;
@@ -289,7 +298,7 @@ function drawStroke() {
 // The whole stroke drawn from scratch, after the page under it has been redrawn.
 function drawWholeStroke() {
   const c = current;
-  c.ink = inkColor();
+  c.ink = strokeColor(c.s);
   if (c.from > 0) fillPieces(c, 0, c.from, false);
   grabUnder();
   drawStroke();
@@ -430,13 +439,13 @@ function eraseAt(p) {
     if (p.x < bb.x0 - R || p.x > bb.x1 + R || p.y < bb.y0 - R || p.y > bb.y1 + R) { out.push(s); continue; }
     let piece = [], hit = false;
     for (const q of s.pts) {
-      if (Math.hypot(q.x - p.x, q.y - p.y) < R) { hit = true; if (piece.length) { out.push({ pts: piece, w: s.w }); piece = []; } continue; }
-      if (piece.length && segDist(p, piece[piece.length - 1], q) < R) { hit = true; out.push({ pts: piece, w: s.w }); piece = []; }
+      if (Math.hypot(q.x - p.x, q.y - p.y) < R) { hit = true; if (piece.length) { out.push({ pts: piece, w: s.w, hl: s.hl }); piece = []; } continue; }
+      if (piece.length && segDist(p, piece[piece.length - 1], q) < R) { hit = true; out.push({ pts: piece, w: s.w, hl: s.hl }); piece = []; }
       piece.push(q);
     }
     if (!hit) { out.push(s); continue; }
     changed = true;
-    if (piece.length) out.push({ pts: piece, w: s.w });
+    if (piece.length) out.push({ pts: piece, w: s.w, hl: s.hl });
   }
   if (changed) strokes = out;
 }
@@ -460,7 +469,7 @@ function commitDrag() {
   const next = new Set();
   strokes = drag.orig.map(s => {
     if (!drag.ids.has(s)) return s;
-    const n = { pts: s.pts.map(f), w: (s.w || 1) * t.k }; next.add(n); return n;
+    const n = { pts: s.pts.map(f), w: (s.w || 1) * t.k, hl: s.hl }; next.add(n); return n;
   });
   sel = { ids: next, box: boxOf([...next]) };
   remember(drag.orig);
@@ -624,7 +633,7 @@ function nearlyStraight(c) {
 }
 function watchForStraight(c) {
   const tick = () => {
-    if (current !== c || c.straight || tool !== 'pen') return;
+    if (current !== c || c.straight || (tool !== 'pen' && tool !== 'highlight')) return;
     if (c.rest && c.far >= STRAIGHT_MIN && performance.now() - c.rest.t >= STRAIGHT_MS && nearlyStraight(c)) {
       c.straight = c.s.pts.reduce((t, q) => t + q.p, 0) / c.s.pts.length || 0.5;   // keep its average weight
       straightLine(c, c.raw || c.s.pts[c.s.pts.length - 1]);
@@ -684,7 +693,7 @@ canvas.addEventListener('pointerdown', e => {
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   if (current || action) return;                         // one gesture at a time
   const p = pt(e);
-  if (tool === 'pen') {
+  if (tool === 'pen' || tool === 'highlight') {
     const now = performance.now(), d = dropped; dropped = null;
     if (d && now - d.t < 200 && strokes[strokes.length - 1] === d.c.s) {
       // The system cut the last stroke off mid-line and the Pencil is still going: carry on with
@@ -697,9 +706,9 @@ canvas.addEventListener('pointerdown', e => {
       }
     }
     remember(strokes.slice());
-    const s = { pts: [p], w: penW / zoom };               // the pen looks the same thickness at any zoom
+    const s = tool === 'highlight' ? { pts: [p], w: HL_W / zoom, hl: true } : { pts: [p], w: penW / zoom };   // the same thickness on screen at any zoom
     strokes.push(s);
-    current = { id: e.pointerId, s, touch: e.pointerType === 'touch', box: { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, t0: now, sx: e.clientX, sy: e.clientY, far: 0, from: 0, ink: inkColor() };
+    current = { id: e.pointerId, s, touch: e.pointerType === 'touch', box: { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, t0: now, sx: e.clientX, sy: e.clientY, far: 0, from: 0, ink: strokeColor(s) };
     $('hint').hidden = true;
     if (e.pointerType !== 'touch') { startHold(current); watchForStraight(current); }
     if (sizeHint) { sizeHint = null; redraw(); }          // redraw also draws the new stroke
@@ -868,7 +877,7 @@ function snapshot() {
   const scale = Math.max(1, Math.min(3, 1200 / Math.max(w, h)));
   const layer = document.createElement('canvas');
   layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
-  paint(layer.getContext('2d'), list, scale, '#111111', x0, y0);
+  paint(layer.getContext('2d'), list, scale, '#111111', x0, y0, HL_PAPER);
   const out = document.createElement('canvas'); out.width = layer.width; out.height = layer.height;
   const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height); g.drawImage(layer, 0, 0);
   free(layer);
@@ -1009,13 +1018,14 @@ $('check').onclick = async () => {
 
 function setTool(t) {
   tool = tool === t ? 'pen' : t;                         // tapping the active tool goes back to the pen
-  for (const [name, id] of [['eraser', 'eraser'], ['select', 'select'], ['laser', 'laserbtn']]) { $(id).classList.toggle('on', tool === name); $(id).setAttribute('aria-pressed', tool === name); }
+  for (const [name, id] of [['eraser', 'eraser'], ['select', 'select'], ['highlight', 'hlbtn'], ['laser', 'laserbtn']]) { $(id).classList.toggle('on', tool === name); $(id).setAttribute('aria-pressed', tool === name); }
   sel = null; lasso = null; eraserPos = null; redraw();
   if (tool === 'select') say('Circle writing to move it, resize it, delete it, or send just that part.', 3500);
 }
 $('eraser').onclick = () => setTool('eraser');
 $('select').onclick = () => setTool('select');
 $('laserbtn').onclick = () => setTool('laser');
+$('hlbtn').onclick = () => setTool('highlight');
 $('finger').onclick = () => { fingerOk = !fingerOk; $('finger').classList.toggle('on', fingerOk); $('finger').setAttribute('aria-pressed', fingerOk); };
 function showLock() { $('lock').classList.toggle('on', lockSides); $('lock').setAttribute('aria-pressed', lockSides); }
 $('lock').onclick = () => {
@@ -1056,7 +1066,7 @@ for (const [id, kind] of [['pensize', 'pen'], ['erasersize', 'eraser']]) {
 $('dup').onclick = () => {
   if (!sel) return;
   const d = 24 / zoom;
-  const copies = [...sel.ids].map(s => ({ pts: s.pts.map(q => ({ x: q.x + d, y: q.y + d, p: q.p })), w: s.w }));
+  const copies = [...sel.ids].map(s => ({ pts: s.pts.map(q => ({ x: q.x + d, y: q.y + d, p: q.p })), w: s.w, hl: s.hl }));
   remember(strokes);
   strokes = strokes.concat(copies);
   sel = { ids: new Set(copies), box: boxOf(copies) };
@@ -1084,7 +1094,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-08a';
+const VERSION = '2026-12-08b';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -1145,7 +1155,7 @@ function savePage() {
   clearTimeout(saveTimer);
   const list = strokes.filter(s => !current || s !== current.s);   // never half a stroke
   const r = v => Math.round(v * 100) / 100;
-  const data = { v: 1, x: r(scrollX), y: r(scrollY), z: r(zoom), strokes: list.map(s => ({ w: r(s.w || 1), p: s.pts.flatMap(q => [r(q.x), r(q.y), r(q.p)]) })) };
+  const data = { v: 1, x: r(scrollX), y: r(scrollY), z: r(zoom), strokes: list.map(s => ({ w: r(s.w || 1), h: s.hl ? 1 : undefined, p: s.pts.flatMap(q => [r(q.x), r(q.y), r(q.p)]) })) };
   try { localStorage.setItem(PAGE_KEY, JSON.stringify(data)); savedRef = strokes; savedLen = strokes.length; }
   catch (e) { if (!saveWarned) { saveWarned = true; say('The page is too big to keep on this iPad. Send or copy it before closing.', 5000); } }
 }
@@ -1161,7 +1171,7 @@ function loadPage() {
     strokes = d.strokes.filter(s => Array.isArray(s.p) && s.p.length >= 3).map(s => {
       const pts = [];
       for (let i = 0; i + 2 < s.p.length; i += 3) pts.push({ x: s.p[i], y: s.p[i + 1], p: s.p[i + 2] });
-      return { pts, w: s.w || 1 };
+      return { pts, w: s.w || 1, hl: s.h === 1 || undefined };
     });
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, +d.z || 1)); scrollX = +d.x || 0; scrollY = +d.y || 0;
     savedRef = strokes; savedLen = strokes.length;
