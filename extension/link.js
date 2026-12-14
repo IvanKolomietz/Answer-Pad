@@ -41,18 +41,23 @@ const AP = {
     return { code, topic, key };
   },
 
-  // The laptop side: listen on both relays for the pad. Answers it pings and answers it sends
-  // are acknowledged, so the pad knows they arrived. `on.image(blob)` gets each answer,
-  // `on.ping()` hears the pad pairing, and `on.state(n)` says how many relays are connected.
+  nonce: () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''),
+
+  // Listen on both relays for pictures. By default this is the laptop listening for answers from
+  // the pad; with `opts.to = 'p'` it is the pad listening for problems from the laptop, on a
+  // channel of its own. Pings and pictures are acknowledged, so the sender knows they arrived.
+  // `on.image(blob)` gets each picture, `on.ping()` hears the pad pairing, and `on.state(n)` says
+  // how many relays are connected. `opts.since` (such as '3h') also delivers pictures sent while
+  // nobody was listening, and `opts.seen` is a set of ones already delivered, to skip.
   // Returns a function that stops listening.
-  listen(code, on) {
+  listen(code, on, opts = {}) {
     let closed = false;
-    const sources = [], seen = new Set(), up = new Set();
+    const sources = [], seen = opts.seen || new Set(), up = new Set(), to = opts.to || '';
     AP.deriveLink(code).then(link => {
       if (closed) return;
       for (const RELAY of AP.RELAYS) {
-        const reply = text => fetch(RELAY + link.topic + 'r', { method: 'POST', body: text }).catch(() => {});
-        const es = new EventSource(RELAY + link.topic + '/sse');
+        const reply = text => fetch(RELAY + link.topic + to + 'r', { method: 'POST', body: text }).catch(() => {});
+        const es = new EventSource(RELAY + link.topic + to + '/sse' + (opts.since ? '?since=' + opts.since : ''));
         sources.push(es);
         es.onopen = () => { up.add(RELAY); on.state?.(up.size); };
         es.onerror = () => { up.delete(RELAY); on.state?.(up.size); };
@@ -74,14 +79,46 @@ const AP = {
     return () => { closed = true; for (const es of sources) es.close(); };
   },
 
-  // Fetch and unscramble one answer. Anything that isn't a PNG made with this code is ignored.
+  // Fetch and unscramble one picture. Anything that isn't a PNG or JPEG made with this code is ignored.
   async open(url, key) {
     try {
       const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
       if (data.length < 29 || data.length > AP.MAX_BYTES) return null;
-      const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12)));
-      if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47) return null;
-      return new Blob([bytes], { type: 'image/png' });
+      const b = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12)));
+      const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47, jpeg = b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+      return png || jpeg ? new Blob([b], { type: png ? 'image/png' : 'image/jpeg' }) : null;
     } catch (err) { return null; }
+  },
+
+  // The laptop side of sending a problem to the pad: scramble the picture and put it on the pad's
+  // channel. Resolves true once the pad says it arrived, or false if the pad isn't open right now;
+  // the relay keeps it for a few hours, and the pad picks it up when it is next opened.
+  async send(code, blob) {
+    const link = await AP.deriveLink(code), n = AP.nonce();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, link.key, await blob.arrayBuffer()));
+    const body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+    let err;
+    for (const RELAY of AP.RELAYS) {
+      try {
+        return await new Promise((res, rej) => {
+          const es = new EventSource(RELAY + link.topic + 'pr/sse');
+          let started = false, posted = false;
+          const done = (fn, v) => { clearTimeout(t); es.close(); fn(v); };
+          const t = setTimeout(() => posted ? done(res, false) : done(rej, new Error('timeout')), 7000);
+          es.onmessage = e => { try { if (JSON.parse(e.data).message === 'got:' + n) done(res, true); } catch (x) {} };
+          es.onerror = () => { if (!started) done(rej, new Error('refused')); };
+          es.onopen = async () => {
+            if (started) return; started = true;
+            try {
+              const r = await fetch(RELAY + link.topic + 'p', { method: 'PUT', body, headers: { Filename: n + '.bin' } });
+              if (!r.ok) throw new Error('http' + r.status);
+              posted = true;
+            } catch (x) { done(rej, x); }
+          };
+        });
+      } catch (e) { err = e; }
+    }
+    throw err;
   },
 };

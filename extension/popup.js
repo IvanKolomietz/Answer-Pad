@@ -23,6 +23,15 @@ function save() {
 $('save').onclick = save;
 for (const id of ['code', 'chat']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
 $('new').onclick = () => { $('code').value = AP.pretty(AP.newCode()); save(); };
+// A picture of the tab in front, kept in memory only (session storage is never written to disk),
+// is handed to the snip page, where the problem is picked and sent.
+$('snip').onclick = async () => {
+  try {
+    const shot = await chrome.tabs.captureVisibleTab({ format: 'png' });
+    await chrome.storage.session.set({ shot });
+    chrome.tabs.create({ url: 'snip.html' });
+  } catch (e) { say('This tab cannot be snipped. Try it on the page with the problem.', 'warn'); }
+};
 // Fill in the chat shown in the tab in front, if it is an AI chat. Only the address of that
 // one tab is read, and only when this button is clicked.
 $('here').onclick = () => {

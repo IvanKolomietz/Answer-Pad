@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send a problem to your iPad</title>
+<link rel="icon" href="icon.png">
+<style>
+:root { --bg: #f1f4f3; --panel: #fff; --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7; --accent: #1f6f5c; --accent-fg: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111615; --panel: #1a2120; --fg: #e6ecea; --muted: #9aa8a3; --line: #2d3836; --accent: #5fc2a8; --accent-fg: #0d1614; color-scheme: dark; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+h1 { font-size: 18px; margin: 0; }
+p { margin: 0; color: var(--muted); font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: 500 14px system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+#crop { display: block; max-width: 100%; max-height: calc(100vh - 150px); border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; }
+#msg { font-weight: 600; color: var(--fg); min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Send a problem to your iPad</h1>
+  <p>Drag over the problem to send just that part, or send the whole picture.</p>
+  <canvas id="crop"></canvas>
+  <div class="row"><button class="primary" id="send">Send to iPad</button><button id="cancel">Cancel</button></div>
+  <p id="msg" role="status"></p>
+</main>
+<script src="link.js"></script>
+<script src="crop.js"></script>
+<script src="snip.js"></script>
+</body>
+</html>

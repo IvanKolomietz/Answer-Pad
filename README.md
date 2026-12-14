@@ -31,6 +31,27 @@ Answers travel through the free public relay [ntfy.sh](https://ntfy.sh), with [n
 
 To go back to the share menu, tap **Laptop**, then **Stop sending to laptop**.
 
+## Sending a problem from your laptop to the iPad
+
+It also works the other way. Once the pad is paired, you can snip a problem on the laptop and it
+appears on the pad, ready to write your answer next to it. Nothing is saved on the laptop: the
+picture is taken, cropped and sent from memory, with no screenshot file.
+
+- **On the Receive page:** click **Snip from screen**, pick the window or screen with the problem,
+  drag a box over the problem and click **Send to iPad**. You can also paste a picture with
+  Ctrl+V, or drop one on the page.
+- **With the extension:** open the page with the problem, click the extension's icon and click
+  **Snip this tab**. Drag a box over the problem and click **Send to iPad**.
+
+On the iPad the problem lands below your writing, and the page scrolls to it. It is part of the
+page: circle it with Select to move it, resize it or delete it, and when you tap Send it goes
+along with your answer. If Answer Pad isn't open when you send, the problem waits on the relay,
+encrypted, and appears the next time you open the app (within a few hours).
+
+Windows' own Snipping Tool (Win+Shift+S) saves every snip to your Pictures folder unless you turn
+off "Automatically save screenshots" in its settings, so use the buttons above to keep the laptop
+free of saved pictures.
+
 ## Sending straight into your AI chat
 
 Every way of sending works with any AI that accepts pictures: the share menu on the iPad, Copy,
@@ -78,7 +99,7 @@ picture instead, so you can press Ctrl+V.
 | Paper | Picks grid, lined or blank paper. It is only a background: sent and copied pictures are always plain white. Your choice is remembered |
 | Pen and Eraser sliders | Set how thick the pen writes and how big the eraser is. A preview shows in the middle of the page while you slide, and your choice is remembered |
 | Hide | Tucks all the buttons away so the whole window is paper. Tap the small **Menu** button in the corner to bring them back |
-| Laptop | Pairs the pad with a laptop so answers are sent there |
+| Laptop | Pairs the pad with a laptop so answers are sent there, and problems snipped on the laptop come here |
 | Copy | Copies your answer as an image |
 | Send | Sends your answer to an AI app through the share menu, or to your laptop when it is paired |
 
@@ -97,8 +118,8 @@ picture instead, so you can press Ctrl+V.
 The app is a few static files with no build step:
 
 - `index.html` is the pad
-- `receive.html` is the laptop page that receives answers
-- `extension/` is the Chrome or Edge extension. Its `link.js` holds the pairing and relay code that the pad and the Receive page use too
+- `receive.html` is the laptop page that receives answers and sends problems to the pad
+- `extension/` is the Chrome or Edge extension. Its `link.js` holds the pairing and relay code, and `crop.js` the snipping, that the pad and the Receive page use too
 - `manifest.webmanifest` and the two icons make it installable
 - `sw.js` keeps it working offline
 

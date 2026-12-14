@@ -118,7 +118,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   <div class="status" id="status" role="status"></div>
   <div class="sheet" id="sheet" hidden>
     <strong>Send answers to your laptop</strong>
-    <p>On the laptop, open the receive page and type the code it shows:</p>
+    <p>On the laptop, open the receive page and type the code it shows. Problems you snip on the laptop then come here too.</p>
     <div class="row">
       <a class="url" id="recvurl" target="_blank" rel="noopener"></a>
       <button id="copylink">Copy link</button>
@@ -141,6 +141,8 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
 // A stroke is {pts: [{x, y, p}], w}: points in CSS pixels with pressure, and a thickness multiplier.
+// A problem sent from the laptop is kept the same way, as a "stroke" with `pic` ({img, src}) whose
+// two points are the picture's corners, so selecting, moving, resizing, Undo and saving all work on it.
 // Strokes are never changed once finished; erasing, moving and resizing make new ones, so every
 // earlier state can be kept in `history` for Undo.
 let strokes = [], history = [], tool = 'pen', fingerOk = false;
@@ -231,9 +233,10 @@ function shapeOf(s) {
 function paint(g, list, scale, color, ox = 0, oy = 0, hl = hlColor()) {
   const live = current && current.s;
   g.save(); g.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
-  for (const mark of [true, false]) {                    // highlights first, so the ink sits on top
+  for (const s of list) if (s.pic && s.pic.img.naturalWidth) { const [a, b] = s.pts; g.drawImage(s.pic.img, a.x, a.y, b.x - a.x, b.y - a.y); }
+  for (const mark of [true, false]) {                    // pictures, then highlights, so the ink sits on top
     g.fillStyle = mark ? hl : color;
-    for (const s of list) if (!s.hl === !mark) g.fill(s === live ? shapeOf(s) : (s.shape || (s.shape = shapeOf(s))));
+    for (const s of list) if (!s.pic && !s.hl === !mark) g.fill(s === live ? shapeOf(s) : (s.shape || (s.shape = shapeOf(s))));
   }
   g.restore();
 }
@@ -436,7 +439,7 @@ function eraseAt(p) {
   let changed = false;
   for (const s of strokes) {
     const bb = s.bb || (s.bb = boxOf([s]));
-    if (p.x < bb.x0 - R || p.x > bb.x1 + R || p.y < bb.y0 - R || p.y > bb.y1 + R) { out.push(s); continue; }
+    if (s.pic || p.x < bb.x0 - R || p.x > bb.x1 + R || p.y < bb.y0 - R || p.y > bb.y1 + R) { out.push(s); continue; }
     let piece = [], hit = false;
     for (const q of s.pts) {
       if (Math.hypot(q.x - p.x, q.y - p.y) < R) { hit = true; if (piece.length) { out.push({ pts: piece, w: s.w, hl: s.hl }); piece = []; } continue; }
@@ -469,7 +472,7 @@ function commitDrag() {
   const next = new Set();
   strokes = drag.orig.map(s => {
     if (!drag.ids.has(s)) return s;
-    const n = { pts: s.pts.map(f), w: (s.w || 1) * t.k, hl: s.hl }; next.add(n); return n;
+    const n = { pts: s.pts.map(f), w: (s.w || 1) * t.k, hl: s.hl, pic: s.pic }; next.add(n); return n;
   });
   sel = { ids: next, box: boxOf([...next]) };
   remember(drag.orig);
@@ -838,7 +841,8 @@ function end(e) {
     if (tool === 'eraser') setTool('eraser');            // lifting the Pencil after erasing goes back to the pen
   } else if (action.kind === 'lasso') {
     const loop = lasso; lasso = null;
-    const picked = loop.length < 3 ? [] : strokes.filter(s => s.pts.filter(q => inPoly(q, loop)).length >= s.pts.length * 0.5);
+    const mid = s => ({ x: (s.pts[0].x + s.pts[1].x) / 2, y: (s.pts[0].y + s.pts[1].y) / 2 });   // a picture is picked by its middle
+    const picked = loop.length < 3 ? [] : strokes.filter(s => s.pic ? inPoly(mid(s), loop) : s.pts.filter(q => inPoly(q, loop)).length >= s.pts.length * 0.5);
     sel = picked.length ? { ids: new Set(picked), box: boxOf(picked) } : null;
     if (!sel && loop.length > 8) say('Circle some writing to select it');
   } else {
@@ -929,7 +933,7 @@ async function viaRelays(job) {
 const savedCode = () => { try { const c = localStorage.getItem(CODE_KEY); return c && c.length === 8 ? c : null; } catch (e) { return null; } };
 let laptopCode = savedCode(), link = null;
 async function getLink() { if (!link || link.code !== laptopCode) link = await AP.deriveLink(laptopCode); return link; }
-function nonce() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
+const nonce = AP.nonce;
 
 // Listen for the laptop's reply, publish something to it, and wait for the reply we want.
 function ask(RELAY, l, publish, want, ms) {
@@ -971,10 +975,47 @@ async function sendToLaptop() {
   }
 }
 
+// ---------- problems sent from the laptop ----------
+// While paired, the pad listens on a channel of its own for problems snipped on the laptop. The
+// relays keep them for a few hours, so ones sent while the app was closed arrive when it opens.
+// The ones already shown are remembered, so they don't come again.
+const SEEN_KEY = 'answerpad-seen';
+let stopProblems = null;
+function picture(src) { const img = new Image(); img.onload = () => redraw(); img.src = src; return { img, src }; }
+function listenForProblems() {
+  if (stopProblems) { stopProblems(); stopProblems = null; }
+  if (!laptopCode || document.hidden) return;
+  let seen;
+  try { seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch (e) { seen = new Set(); }
+  stopProblems = AP.listen(laptopCode, {
+    image: blob => {
+      try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-100))); } catch (e) {}
+      const fr = new FileReader();
+      fr.onload = () => { const pic = picture(fr.result); pic.img.decode().then(() => addProblem(pic), () => {}); };
+      fr.readAsDataURL(blob);
+    },
+  }, { to: 'p', since: '3h', seen });
+}
+// The problem goes below everything on the page (or at the top of an empty one), as wide as the
+// screen allows, and the page scrolls to it.
+function addProblem(pic) {
+  if (current || action) { setTimeout(() => addProblem(pic), 400); return; }   // never in the middle of a stroke
+  const ink = inkBox(), m = 20 / zoom;
+  const w = Math.min(W - 40, pic.img.naturalWidth) / zoom, h = w * pic.img.naturalHeight / pic.img.naturalWidth;
+  const x = ink ? ink.x0 : scrollX + m, y = ink ? ink.y1 + 2 * m : scrollY + m;
+  remember(strokes);
+  strokes = strokes.concat({ pts: [{ x, y, p: 0.5 }, { x: x + w, y: y + h, p: 0.5 }], w: 1, pic });
+  sel = null;
+  setScroll(x - m, y - m); redraw();
+  say('A problem arrived from your laptop. Select it to move, resize or delete it.', 4000);
+}
+document.addEventListener('visibilitychange', listenForProblems);   // the iPad drops connections in the background
+
 function showLaptopState() {
   $('laptop').classList.toggle('on', !!laptopCode);
   $('laptop').setAttribute('aria-pressed', !!laptopCode);
   $('unpair').hidden = !laptopCode;
+  listenForProblems();
 }
 const RECEIVE_URL = new URL('receive.html', location.href).href;
 $('recvurl').href = RECEIVE_URL;
@@ -1071,7 +1112,7 @@ for (const [id, kind] of [['pensize', 'pen'], ['erasersize', 'eraser']]) {
 $('dup').onclick = () => {
   if (!sel) return;
   const d = 24 / zoom;
-  const copies = [...sel.ids].map(s => ({ pts: s.pts.map(q => ({ x: q.x + d, y: q.y + d, p: q.p })), w: s.w, hl: s.hl }));
+  const copies = [...sel.ids].map(s => ({ pts: s.pts.map(q => ({ x: q.x + d, y: q.y + d, p: q.p })), w: s.w, hl: s.hl, pic: s.pic }));
   remember(strokes);
   strokes = strokes.concat(copies);
   sel = { ids: new Set(copies), box: boxOf(copies) };
@@ -1099,7 +1140,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-08c';
+const VERSION = '2026-12-14a';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');
@@ -1160,9 +1201,9 @@ function savePage() {
   clearTimeout(saveTimer);
   const list = strokes.filter(s => !current || s !== current.s);   // never half a stroke
   const r = v => Math.round(v * 100) / 100;
-  const data = { v: 1, x: r(scrollX), y: r(scrollY), z: r(zoom), strokes: list.map(s => ({ w: r(s.w || 1), h: s.hl ? 1 : undefined, p: s.pts.flatMap(q => [r(q.x), r(q.y), r(q.p)]) })) };
+  const data = { v: 1, x: r(scrollX), y: r(scrollY), z: r(zoom), strokes: list.map(s => ({ w: r(s.w || 1), h: s.hl ? 1 : undefined, i: s.pic ? s.pic.src : undefined, p: s.pts.flatMap(q => [r(q.x), r(q.y), r(q.p)]) })) };
   try { localStorage.setItem(PAGE_KEY, JSON.stringify(data)); savedRef = strokes; savedLen = strokes.length; }
-  catch (e) { if (!saveWarned) { saveWarned = true; say('The page is too big to keep on this iPad. Send or copy it before closing.', 5000); } }
+  catch (e) { if (!saveWarned) { saveWarned = true; say('The page is too big to keep on this iPad. Send or copy it, or delete some problems, before closing.', 5000); } }
 }
 // Called from redraw, which runs after every change: save soon if the writing changed.
 function noteChange() {
@@ -1176,7 +1217,7 @@ function loadPage() {
     strokes = d.strokes.filter(s => Array.isArray(s.p) && s.p.length >= 3).map(s => {
       const pts = [];
       for (let i = 0; i + 2 < s.p.length; i += 3) pts.push({ x: s.p[i], y: s.p[i + 1], p: s.p[i + 2] });
-      return { pts, w: s.w || 1, hl: s.h === 1 || undefined };
+      return { pts, w: s.w || 1, hl: s.h === 1 || undefined, pic: typeof s.i === 'string' ? picture(s.i) : undefined };
     });
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, +d.z || 1)); scrollX = +d.x || 0; scrollY = +d.y || 0;
     savedRef = strokes; savedLen = strokes.length;

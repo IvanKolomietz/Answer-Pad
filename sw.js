@@ -1,8 +1,8 @@
 // Keeps Answer Pad working offline: try the network first, fall back to the saved copy.
 // `no-cache` makes the browser check for a newer version every time instead of reusing
 // a copy it fetched a few minutes ago.
-const CACHE = 'answer-pad-v4';
-const FILES = ['./', 'index.html', 'receive.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'extension/link.js'];
+const CACHE = 'answer-pad-v5';
+const FILES = ['./', 'index.html', 'receive.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'extension/link.js', 'extension/crop.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -33,6 +33,8 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .answer img { display: block; max-width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: grab; }
 .answer.old { opacity: .75; }
+#crop { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; }
+.card.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #empty { text-align: center; color: var(--muted); padding: 26px 10px; border: 1px dashed var(--line); border-radius: 12px; }
 [hidden] { display: none !important; }
 </style>
@@ -49,11 +51,24 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     <div class="row"><button id="newcode">Get a new code</button></div>
   </div>
 
+  <div class="card" id="tocard">
+    <span class="label">Send a problem to your iPad</span>
+    <p class="muted">Snip the problem from your screen, or paste a picture here with Ctrl+V. It goes to Answer Pad on your iPad. Nothing is saved on this laptop.</p>
+    <div class="row"><button class="primary" id="snip">Snip from screen</button></div>
+    <div id="cropbox" hidden>
+      <canvas id="crop"></canvas>
+      <p class="muted">Drag over the part to send, or send the whole picture.</p>
+      <div class="row"><button class="primary" id="sendpad">Send to iPad</button><button id="cancel">Cancel</button></div>
+    </div>
+    <p class="muted" id="padmsg" role="status"></p>
+  </div>
+
   <div id="empty">Answers you send from the iPad appear here.</div>
   <div id="list" style="display:flex;flex-direction:column;gap:14px"></div>
 </main>
 
 <script src="extension/link.js"></script>
+<script src="extension/crop.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const KEY = 'answerpad-code', KEEP = 8, baseTitle = document.title;
@@ -63,8 +78,9 @@ function stored() { try { const c = localStorage.getItem(KEY); return c && c.len
 function store(c) { try { localStorage.setItem(KEY, c); } catch (e) {} }
 function setState(text, good) { $('state').textContent = text; $('state').className = 'pill' + (good ? ' good' : ''); }
 
-function start(code) {
+function start(c) {
   if (stop) stop();
+  code = c;
   $('code').textContent = AP.pretty(code); setState('Connecting…');
   store(code);
   let paired = false, up = 0;   // the relay connection drops and resumes on its own; don't forget the iPad when it does
@@ -101,6 +117,43 @@ function show(blob) {
   copy(blob, note);                                  // works when this window is the one in front
   if (!document.hasFocus()) document.title = '● New answer – Answer Pad';
 }
+
+// ---- Sending a problem the other way, to the iPad ----
+let cropper = null, code = null;
+const padMsg = text => { $('padmsg').textContent = text; };
+function startCrop(src) {
+  cropper = makeCropper($('crop'), src);
+  $('cropbox').hidden = false; padMsg('');
+  $('tocard').scrollIntoView({ block: 'nearest' });
+}
+function stopCrop() { cropper = null; $('cropbox').hidden = true; const c = $('crop'); c.width = c.height = 0; }
+$('snip').onclick = async () => {
+  try { startCrop(await grabScreen()); }
+  catch (e) { padMsg(e && e.name === 'NotAllowedError' ? 'Snipping was cancelled.' : 'This browser cannot snip the screen. Paste a picture with Ctrl+V instead.'); }
+};
+$('cancel').onclick = () => { stopCrop(); padMsg(''); };
+$('sendpad').onclick = async () => {
+  if (!cropper) return;
+  $('sendpad').disabled = true; padMsg('Sending…');
+  try {
+    const got = await AP.send(code, await cropper.blob());
+    stopCrop();
+    padMsg(got ? 'Sent. It is on your iPad.' : 'Sent. It appears when you open Answer Pad on your iPad (within a few hours).');
+  } catch (e) { padMsg(String(e && e.message).includes('429') ? 'The relay is busy. Try again in a minute.' : 'Could not send. Check your internet connection.'); }
+  finally { $('sendpad').disabled = false; }
+};
+// A pasted or dropped picture is opened in memory only, like a snip.
+function takeFile(file) {
+  if (!file || !file.type.startsWith('image/')) return false;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { URL.revokeObjectURL(url); startCrop(img); };
+  img.src = url;
+  return true;
+}
+addEventListener('paste', e => { for (const item of e.clipboardData.items) if (item.kind === 'file' && takeFile(item.getAsFile())) { e.preventDefault(); return; } });
+addEventListener('dragover', e => { e.preventDefault(); $('tocard').classList.add('drop'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('tocard').classList.remove('drop'); });
+addEventListener('drop', e => { e.preventDefault(); $('tocard').classList.remove('drop'); takeFile(e.dataTransfer.files[0]); });
 
 addEventListener('focus', () => { document.title = baseTitle; });
 $('newcode').onclick = () => start(AP.newCode());
