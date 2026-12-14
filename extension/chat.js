@@ -7,18 +7,26 @@
   // Which tab is "most recently used": each tab has an id, and the one you last opened or
   // switched to writes its id down.
   const me = Math.random().toString(36).slice(2);
-  const claim = () => { if (alive() && !document.hidden) chrome.storage.local.set({ active: me }); };
+  const claim = () => {
+    if (!alive() || document.hidden) return;
+    try { chrome.storage.local.set({ active: me }).catch(shutDown); } catch (e) { shutDown(); }
+  };
   // When the extension is reloaded or updated, this copy of the script is cut off from it but
-  // keeps running in tabs that were already open. It then stops listening and stays quiet, and
-  // the new copy takes over once the tab is refreshed.
-  let timer = 0;
+  // keeps running in tabs that were already open. Chrome doesn't always say so up front: the
+  // first sign can be that saving fails. Either way it stops listening and stays quiet, and the
+  // new copy takes over once the tab is refreshed.
+  let timer = 0, dead = false;
   function alive() {
-    if (chrome.runtime?.id) return true;
+    try { if (!dead && chrome.runtime?.id) return true; } catch (e) {}
+    shutDown();
+    return false;
+  }
+  function shutDown() {
+    dead = true;
     clearInterval(timer);
     removeEventListener('focus', claim); document.removeEventListener('visibilitychange', claim);
     if (release) { release(); release = null; }
     wanted = '';
-    return false;
   }
 
   // --- Putting the answer into the message box ----------------------------------------------
