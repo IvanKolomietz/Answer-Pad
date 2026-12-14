@@ -233,6 +233,7 @@ function shapeOf(s) {
 function paint(g, list, scale, color, ox = 0, oy = 0, hl = hlColor()) {
   const live = current && current.s;
   g.save(); g.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
+  g.imageSmoothingQuality = 'high';                      // pictures stay smooth when zoomed out
   for (const s of list) if (s.pic && s.pic.img.naturalWidth) { const [a, b] = s.pts; g.drawImage(s.pic.img, a.x, a.y, b.x - a.x, b.y - a.y); }
   for (const mark of [true, false]) {                    // pictures, then highlights, so the ink sits on top
     g.fillStyle = mark ? hl : color;
@@ -1140,7 +1141,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // The version shows in the Laptop panel, so it's easy to check the newest code is running.
 // Tapping it five times turns the debug view on or off, for the home-screen app, whose
 // address can't be typed.
-const VERSION = '2026-12-14a';
+const VERSION = '2026-12-14b';
 let debugOn = location.hash === '#debug';
 try { debugOn = debugOn || localStorage.getItem('answerpad-debug') === '1'; } catch (e) {}
 $('version').textContent = 'Version ' + VERSION + (debugOn ? ' · debug on' : '');

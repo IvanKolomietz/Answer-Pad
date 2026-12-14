@@ -48,6 +48,10 @@ page: circle it with Select to move it, resize it or delete it, and when you tap
 along with your answer. If Answer Pad isn't open when you send, the problem waits on the relay,
 encrypted, and appears the next time you open the app (within a few hours).
 
+For the sharpest text, zoom in on the problem on the laptop (Ctrl and +) before snipping: the
+picture can only be as sharp as it was on the laptop's screen, and more pixels on the laptop
+means crisper text on the iPad.
+
 Windows' own Snipping Tool (Win+Shift+S) saves every snip to your Pictures folder unless you turn
 off "Automatically save screenshots" in its settings, so use the buttons above to keep the laptop
 free of saved pictures.

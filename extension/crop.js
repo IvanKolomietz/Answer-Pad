@@ -2,7 +2,7 @@
 // extension's snip page. Everything happens in memory: nothing is saved on the laptop.
 
 // Shows `src` (an image or canvas) on `canvas` and lets you drag a box over the part you want.
-// Returns { blob() }, which gives that part (or all of it, with no box) as a JPEG.
+// Returns { blob() }, which gives that part (or all of it, with no box) as a picture.
 function makeCropper(canvas, src) {
   const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, g = canvas.getContext('2d');
   canvas.width = sw; canvas.height = sh;
@@ -29,15 +29,19 @@ function makeCropper(canvas, src) {
   canvas.onpointerup = canvas.onpointercancel = () => { start = null; if (box && (box.w < 10 || box.h < 10)) box = null; draw(); };
   draw();
   return {
-    // At most 1600 pixels on the long side: sharp enough to read on the iPad, small enough to
-    // send quickly and to keep on the iPad.
-    blob() {
-      const b = box || { x: 0, y: 0, w: sw, h: sh }, k = Math.min(1, 1600 / Math.max(b.w, b.h));
+    // Kept at full size up to 2400 pixels on the long side, and sent as a PNG, which keeps text
+    // perfectly sharp. Only a big, photo-like picture that would be slow to send or too big to
+    // keep on the iPad is sent as a high-quality JPEG instead.
+    async blob() {
+      const b = box || { x: 0, y: 0, w: sw, h: sh }, k = Math.min(1, 2400 / Math.max(b.w, b.h));
       const out = document.createElement('canvas');
       out.width = Math.max(1, Math.round(b.w * k)); out.height = Math.max(1, Math.round(b.h * k));
       const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height);
+      o.imageSmoothingQuality = 'high';
       o.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, out.width, out.height);
-      return new Promise((res, rej) => out.toBlob(x => x ? res(x) : rej(new Error('no image')), 'image/jpeg', 0.9));
+      const as = (type, q) => new Promise((res, rej) => out.toBlob(x => x ? res(x) : rej(new Error('no image')), type, q));
+      const png = await as('image/png');
+      return png.size <= 1.5e6 ? png : as('image/jpeg', 0.95);
     },
   };
 }
