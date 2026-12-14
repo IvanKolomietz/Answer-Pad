@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Answer Pad – Privacy</title>
+<link rel="icon" href="icon-180.png">
+<style>
+:root { --bg: #f1f4f3; --panel: #ffffff; --fg: #18211e; --muted: #5c6a65; --line: #d3dbd7; --accent: #1f6f5c; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111615; --panel: #1a2120; --fg: #e6ecea; --muted: #9aa8a3; --line: #2d3836; --accent: #5fc2a8; color-scheme: dark; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 32px 16px 56px; }
+h1 { font-size: 26px; margin: 0 0 4px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 28px 0 6px; }
+p, li { margin: 0 0 10px; }
+ul { padding-left: 22px; margin: 0 0 10px; }
+.date { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+.summary { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Answer Pad privacy policy</h1>
+  <p class="date">Covers the Answer Pad app, its Receive page and the Answer Pad to AI chat browser extension. Last updated 14 December 2026.</p>
+
+  <p class="summary"><strong>In short:</strong> Answer Pad has no accounts, no analytics and no server of its own. Your handwriting and the problems you send stay on your own devices, except while they travel between them, encrypted, through a public relay.</p>
+
+  <h2>What stays on your devices</h2>
+  <ul>
+    <li><strong>On the iPad:</strong> your page (handwriting and any problems sent to it), your settings and your pairing code are kept in the app's storage on the iPad. Clear starts a fresh page.</li>
+    <li><strong>In the extension:</strong> your pairing code, the chat link you chose, and a random number that marks which AI chat tab you used last. These are kept in the browser's extension storage on your computer.</li>
+    <li><strong>Snips:</strong> when you click Snip this tab or Snip from screen, the picture is held in memory only while you pick the part to send, then removed. No screenshot file is saved.</li>
+  </ul>
+
+  <h2>What travels between your devices</h2>
+  <p>Pictures you send (answers from the iPad, problems from the laptop) go through the free public relays <a href="https://ntfy.sh">ntfy.sh</a> and <a href="https://ntfy.envs.net">ntfy.envs.net</a>. Before leaving your device, each picture is encrypted (AES-GCM) with a key made from your pairing code, which is never sent anywhere. The relays only ever see scrambled data. They keep it for a few hours so it can be delivered, then delete it. Like any website, the relays can see your device's internet address when it connects to them.</p>
+
+  <h2>What the extension looks at</h2>
+  <ul>
+    <li>It runs only on claude.ai, chatgpt.com and gemini.google.com. There it checks the address of the page, to know whether it is the chat you picked, and puts pictures from your iPad into the message box. It does not read your chats.</li>
+    <li>It reads the address of the tab in front only when you click <em>Use this tab's chat</em>, and takes a picture of that tab only when you click <em>Snip this tab</em>.</li>
+    <li>Nothing is ever sent to the AI chat for you: you check the picture and press Send yourself.</li>
+  </ul>
+
+  <h2>What is not collected</h2>
+  <p>Answer Pad does not collect, sell or share any personal information. There is no tracking, no advertising, and no data comes to the developer. Once a picture is in your AI chat, that chat service's own privacy policy applies to it.</p>
+
+  <h2>Questions</h2>
+  <p>Answer Pad is open source under the MIT License. Ask questions or report problems on <a href="https://github.com/IvanKolomietz/Answer-Pad/issues">GitHub</a>.</p>
+</main>
+</body>
+</html>

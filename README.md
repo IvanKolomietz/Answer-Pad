@@ -68,11 +68,23 @@ Nothing is sent until you check the picture and press Send yourself.
 
 Installing it (once):
 
-1. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the `extension` folder inside this project.
-3. Click the puzzle-piece icon in the toolbar and pin **Answer Pad to AI chat**.
+1. On this project's GitHub page, click **Code**, then **Download ZIP**, and unzip it somewhere
+   you'll keep it, such as your Documents folder. (Or `git clone` it.)
+2. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the `extension` folder inside the unzipped project.
+4. Click the puzzle-piece icon in the toolbar and pin **Answer Pad to AI chat**.
 
-After updating the files, click the extension's reload button on that page, then refresh your chat tabs.
+Chrome runs the extension straight from that folder, so don't move or delete it afterwards.
+
+Updating it: a loaded-by-hand extension doesn't update itself. When there's a new version:
+
+1. Download the ZIP again and put its `extension` folder in place of your old one, in the same
+   spot (or run `git pull` if you cloned it).
+2. On `chrome://extensions`, click the extension's reload button.
+3. Refresh your AI chat tabs, so they run the new version.
+
+The version number shows on `chrome://extensions`. The iPad app and the Receive page don't need
+any of this: they update by themselves.
 
 Using it:
 
@@ -123,6 +135,8 @@ The app is a few static files with no build step:
 
 - `index.html` is the pad
 - `receive.html` is the laptop page that receives answers and sends problems to the pad
+- `privacy.html` is the privacy policy
+- `store/` has the Chrome Web Store listing text (`LISTING.md`) and `build.py`, which makes the ZIP to upload
 - `extension/` is the Chrome or Edge extension. Its `link.js` holds the pairing and relay code, and `crop.js` the snipping, that the pad and the Receive page use too
 - `manifest.webmanifest` and the two icons make it installable
 - `sw.js` keeps it working offline
