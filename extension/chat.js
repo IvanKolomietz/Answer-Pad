@@ -7,7 +7,19 @@
   // Which tab is "most recently used": each tab has an id, and the one you last opened or
   // switched to writes its id down.
   const me = Math.random().toString(36).slice(2);
-  const claim = () => { if (!document.hidden) chrome.storage.local.set({ active: me }); };
+  const claim = () => { if (alive() && !document.hidden) chrome.storage.local.set({ active: me }); };
+  // When the extension is reloaded or updated, this copy of the script is cut off from it but
+  // keeps running in tabs that were already open. It then stops listening and stays quiet, and
+  // the new copy takes over once the tab is refreshed.
+  let timer = 0;
+  function alive() {
+    if (chrome.runtime?.id) return true;
+    clearInterval(timer);
+    removeEventListener('focus', claim); document.removeEventListener('visibilitychange', claim);
+    if (release) { release(); release = null; }
+    wanted = '';
+    return false;
+  }
 
   // --- Putting the answer into the message box ----------------------------------------------
   // The message box on each site: ChatGPT's and Claude's are ProseMirror editors, Gemini's sits
@@ -72,6 +84,7 @@
   // The lock means two tabs of the same site never both take the same answer.
   let wanted = '', release = null, gen = 0;
   function check() {
+    if (!alive()) return;
     const target = AP.chatTarget(settings.chat);
     const here = location.hostname + location.pathname.replace(/\/$/, '');
     // No link: the chat tab used last. A whole site: a tab of that site. One chat: that chat.
@@ -95,5 +108,5 @@
   });
   addEventListener('focus', claim);
   document.addEventListener('visibilitychange', claim);
-  setInterval(check, 1000);
+  timer = setInterval(check, 1000);
 })();

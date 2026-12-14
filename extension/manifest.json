@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Answer Pad to AI chat",
-  "version": "1.2",
+  "version": "1.2.1",
   "description": "Answers sent from Answer Pad on your iPad appear in your Claude, ChatGPT or Gemini chat, and problems snipped on your laptop go to the iPad.",
   "icons": { "128": "icon.png" },
   "action": { "default_popup": "popup.html", "default_icon": "icon.png" },
